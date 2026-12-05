@@ -1,5 +1,5 @@
 // Computer vision pipeline (OpenCV.js): sheet detection, rectification, segmentation, outline tracing. All client-side.
-import { SHEET, codeGrid, markerCorners } from './sheetdef.js';
+import { SHEET, TAG, codeGrid, markerCorners, tagCorners } from './sheetdef.js';
 import { homography, applyH, inv3, mul3, tiltFromH, rectAspect, area, resample, smooth, rdp, ensureCCW, offsetOutward, bbox, smoothKeepCorners } from './geom.js';
 
 let cvP = null;
@@ -99,28 +99,31 @@ export function detectSheet(cv, imageData) {
     if (bad > 1) continue;
     const obs = [0, 1, 2].map((r) => [0, 1, 2].map((c) => b[r + 1][c + 1]));
     let hit = null;
-    for (let id = 0; id < 4 && !hit; id++) { let g = codeGrid(id); for (let c0 = 0; c0 < 4; c0++) { if (eq(g, obs)) { hit = { id, c0 }; break; } g = rotCCW(g); } }
+    for (const id of [0, 1, 2, 3, TAG.id]) { if (hit) break; let g = codeGrid(id); for (let c0 = 0; c0 < 4; c0++) { if (eq(g, obs)) { hit = { id, c0 }; break; } g = rotCCW(g); } }
     if (!hit) continue;
     const prev = markers.find((m) => m.id === hit.id);
     if (prev) { if (prev.area >= f.area) continue; markers.splice(markers.indexOf(prev), 1); }
     markers.push({ id: hit.id, c0: hit.c0, q: f.q, area: f.area });
   }
   patch.delete(); rgba.delete(); gray.delete(); bin.delete(); contours.delete(); hier.delete();
-  if (markers.length < 3) return { ok: false, found: markers.length, ids: markers.map((m) => m.id) };
+  const tagM = markers.find((m) => m.id === TAG.id), sheetM = markers.filter((m) => m.id !== TAG.id);
+  if (sheetM.length < 3) return { ok: false, found: sheetM.length, ids: sheetM.map((m) => m.id) };
   const srcMM = [], dstPx = [];
-  for (const m of markers) { const pc = markerCorners(m.id); for (let k = 0; k < 4; k++) { srcMM.push(pc[(m.c0 + k) % 4]); dstPx.push(m.q[k]); } }
+  for (const m of sheetM) { const pc = markerCorners(m.id); for (let k = 0; k < 4; k++) { srcMM.push(pc[(m.c0 + k) % 4]); dstPx.push(m.q[k]); } }
   const Hm2i = homography(srcMM, dstPx); let se = 0;
   srcMM.forEach((p, k) => { const r = applyH(Hm2i, p[0], p[1]); se += (r[0] - dstPx[k][0]) ** 2 + (r[1] - dstPx[k][1]) ** 2; });
   const rms = Math.sqrt(se / srcMM.length);
-  return { ok: true, found: markers.length, ids: markers.map((m) => m.id), rms, Hmm2img: Hm2i, Himg2mm: inv3(Hm2i), tilt: tiltFromH(Hm2i, w, h), roi: SHEET.roi, markers };
+  // height check tag: its corners (tag mm) and their image positions; camera.js tagScale turns them into the magnification at the tag's height
+  const tag = tagM ? { local: [0, 1, 2, 3].map((k) => tagCorners()[(tagM.c0 + k) % 4]), px: tagM.q } : null;
+  return { ok: true, found: sheetM.length, ids: sheetM.map((m) => m.id), rms, Hmm2img: Hm2i, Himg2mm: inv3(Hm2i), tilt: tiltFromH(Hm2i, w, h), roi: SHEET.roi, markers: sheetM, src: srcMM, dst: dstPx, tag };
 }
 
 export function manualCalibration(imageData, pts, wmm, hmm) {
   const w = imageData.width, h = imageData.height;
   let est = false;
   if (!hmm) { hmm = wmm / rectAspect(pts, w, h); est = true; }
-  const Himg2mm = homography(pts, [[0, 0], [wmm, 0], [wmm, hmm], [0, hmm]]);
-  return { ok: true, manual: true, heightEstimated: est, widthMM: wmm, heightMM: hmm, Himg2mm, Hmm2img: inv3(Himg2mm), tilt: tiltFromH(inv3(Himg2mm), w, h), roi: { x0: 0, y0: 0, x1: wmm, y1: hmm }, rms: 0 };
+  const rc = [[0, 0], [wmm, 0], [wmm, hmm], [0, hmm]], Himg2mm = homography(pts, rc);
+  return { ok: true, manual: true, heightEstimated: est, widthMM: wmm, heightMM: hmm, Himg2mm, Hmm2img: inv3(Himg2mm), tilt: tiltFromH(inv3(Himg2mm), w, h), roi: { x0: 0, y0: 0, x1: wmm, y1: hmm }, rms: 0, src: rc, dst: pts.map((p) => [...p]) };
 }
 
 export function rectify(cv, imageData, cal, ppm = 4) {

@@ -2,6 +2,7 @@
 // Sheet frame: millimetres, x right, y down on the paper, z = x × y points into the paper, so a point h mm above the sheet has z = -h.
 // See docs/height-correction.md for the derivations.
 import { homography, inv3, convexHull, area, minRect, nearestOnPolygon } from './geom.js';
+import { TAG } from './sheetdef.js';
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -76,12 +77,16 @@ function fullFrame(w, h) {
 }
 export const f35ToPx = (f35, w, h) => f35 * Math.hypot(...fullFrame(w, h)) / F35_DIAG;
 export const pxToF35 = (f, w, h) => f / f35ToPx(1, w, h);
-// Focal length (px of the decoded w x h image) from EXIF. Orientation does not matter (diagonal / long side). -> { f, f35, how } or null.
+// Camera apps only produce these aspect ratios; anything else was cropped afterwards, and a 35 mm equivalent written for the full frame no longer fits.
+const ASPECTS = [1, 5 / 4, 4 / 3, 3 / 2, 16 / 9, 2, 19.5 / 9, 20 / 9];
+export const oddAspect = (w, h) => { const r = Math.max(w, h) / Math.min(w, h); return !ASPECTS.some((a) => Math.abs(r / a - 1) < 0.015); };
+// Focal length (px of the decoded w x h image) from EXIF. Orientation does not matter (diagonal / long side). -> { f, f35, how, cropped } or null.
 export function focalFromExif(x, w, h, origLong = 0) {
   if (!x) return null;
-  if (x.f35 > 0) return { f: f35ToPx(x.f35, w, h), f35: x.f35, how: 'f35' };
+  const cropped = oddAspect(w, h);
+  if (x.f35 > 0) return { f: f35ToPx(x.f35, w, h), f35: x.f35, how: 'f35', cropped };
   const L0 = Math.max(x.px || 0, x.py || 0) || origLong;
-  if (x.fmm > 0 && x.fpRes > 0 && L0 > 0) { const f = x.fmm * x.fpRes * Math.max(w, h) / L0; return { f, f35: pxToF35(f, w, h), how: 'focal plane' }; }
+  if (x.fmm > 0 && x.fpRes > 0 && L0 > 0) { const f = x.fmm * x.fpRes * Math.max(w, h) / L0; return { f, f35: pxToF35(f, w, h), how: 'focal plane', cropped: false }; }
   return null;
 }
 // Single-view calibration (Zhang; square pixels, principal point at the image centre): K^-1 H = s [r1 r2 t], so the first two columns of K^-1 H
@@ -127,31 +132,83 @@ export function poseFromH(H, f, w, h) {
   return { N: [C[0], C[1]], D: -C[2], tilt: Math.acos(Math.min(1, Math.abs(R[2][2]))) * 180 / Math.PI, C, R, t };
 }
 
+// ---------- height check tag ----------
+// A flat tag at height z is magnified about N by k = D / (D - z) in the rectified photo, whatever the lens: fitting a similarity from the tag's
+// true corners (tag mm) to where the photo shows them (sheet mm) gives k. -> { k, sd (1-sigma of k), rms (fit residual, mm), ok (tag lies flat) }
+export function tagScale(local, seen) {
+  const n = local.length, m = (P) => [P.reduce((s, p) => s + p[0], 0) / n, P.reduce((s, p) => s + p[1], 0) / n], ml = m(local), ms = m(seen);
+  let sll = 0, a = 0, b = 0;
+  const L = [0, 0, 0], S = [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const lx = local[i][0] - ml[0], ly = local[i][1] - ml[1], sx = seen[i][0] - ms[0], sy = seen[i][1] - ms[1];
+    sll += lx * lx + ly * ly; a += lx * sx + ly * sy; b += lx * sy - ly * sx;
+    L[0] += lx * lx; L[1] += lx * ly; L[2] += ly * ly; S[0] += sx * lx; S[1] += sx * ly; S[2] += sy * lx; S[3] += sy * ly;
+  }
+  const k = Math.hypot(a, b) / sll, c = a / Math.hypot(a, b), s = b / Math.hypot(a, b);
+  // A tipped tag is foreshortened along one axis, which the affine fit absorbs: its singular values differ (anisotropy) and its residual is pure noise.
+  const dl = L[0] * L[2] - L[1] * L[1], A = [(S[0] * L[2] - S[1] * L[1]) / dl, (S[1] * L[0] - S[0] * L[1]) / dl, (S[2] * L[2] - S[3] * L[1]) / dl, (S[3] * L[0] - S[2] * L[1]) / dl];
+  let e = 0, ea = 0;
+  for (let i = 0; i < n; i++) {
+    const lx = local[i][0] - ml[0], ly = local[i][1] - ml[1], sx = seen[i][0] - ms[0], sy = seen[i][1] - ms[1];
+    e += (k * (c * lx - s * ly) - sx) ** 2 + (k * (s * lx + c * ly) - sy) ** 2;
+    ea += (A[0] * lx + A[1] * ly - sx) ** 2 + (A[2] * lx + A[3] * ly - sy) ** 2;
+  }
+  const T = A[0] ** 2 + A[1] ** 2 + A[2] ** 2 + A[3] ** 2, det = A[0] * A[3] - A[1] * A[2], q = Math.sqrt(Math.max(0, T * T - 4 * det * det));
+  const aniso = Math.sqrt((T + q) / Math.max(1e-12, T - q)) - 1, side = Math.sqrt(sll / 2), rmsA = Math.sqrt(ea / n);
+  // 8 coordinates, 6 affine parameters: sigma per point ~ 2 rmsA, floored at what a sharp marker corner gives (~0.05 mm)
+  const sd = Math.max(2 * rmsA, 0.05) / Math.sqrt(sll);
+  // Tipping lowers k (D comes out high, the correction smaller: the safe side); about 5 percent of D at 10 degrees, below the detection limit.
+  return { k, sd: Math.hypot(sd, aniso / 2), rms: Math.sqrt(e / n), aniso, ok: rmsA <= 0.015 * side && aniso <= Math.max(0.01, 4 * sd) };
+}
+// Height of the camera from the tag's magnification and the tag's height above the sheet (no focal length involved).
+export const dFromTag = (k, z) => (k > 1 ? k * z / (k - 1) : Infinity);
+// Height of the tag above the sheet from its magnification and the camera height.
+export const zFromTag = (k, D) => D * (1 - 1 / k);
+
 // ---------- camera for a photo ----------
-// Everything needed to (re)compute the camera later, stored with each object: homography, image size, sheet / EXIF focal estimates.
-export function cameraData({ H, w, h, src = null, dst = null, rms = 0, exif = null, origLong = 0, manual = false }) {
+// Everything needed to (re)compute the camera later, stored with each object: homography, image size, sheet / EXIF focal estimates, tag fit.
+export function cameraData({ H, w, h, src = null, dst = null, rms = 0, exif = null, origLong = 0, manual = false, tag = null }) {
   const sigma = manual ? 2.5 : Math.max(0.25, 0.82 * rms);
   const sh = src && dst && src.length >= 4 ? focalFromSheet(src, dst, w, h, { sigma }) : { f: focalFromH(H, w, h), rel: Infinity, ok: false };
   const ex = focalFromExif(exif, w, h, origLong);
-  return { H: [...H], w, h, o: [0, 0], sheet: { f: sh.f, rel: isFinite(sh.rel) ? sh.rel : null, ok: sh.ok }, exif: ex ? { f35: ex.f35, how: ex.how, zoom: exif.zoom || 0, model: exif.model || '' } : null };
+  return {
+    H: [...H], w, h, o: [0, 0], sheet: { f: sh.f, rel: isFinite(sh.rel) ? sh.rel : null, ok: sh.ok },
+    exif: ex ? { f35: ex.f35, how: ex.how, cropped: ex.cropped, zoom: exif.zoom || 0, model: exif.model || '' } : null,
+    tag: tag ? { k: tag.k, sd: tag.sd, rms: tag.rms, aniso: tag.aniso, ok: tag.ok } : null,
+  };
 }
 // Focal length choice: manual (35 mm equiv.) > EXIF > sheet perspective > assumed phone main camera at the zoom the user picked (default 1x).
-// EXIF is overruled by a confident sheet estimate that disagrees by more than 15 percent (cropped or re-encoded photo with stale EXIF).
-// -> { N (in the object's local frame), D, tilt, f, f35, src: 'manual'|'exif'|'sheet'|'zoom'|'default', note }
-export function resolveCamera(cd, lens = {}) {
+// EXIF is overruled by a confident sheet estimate that disagrees by more than 15 percent (stale EXIF, digital zoom), and counts as weak when the
+// photo was cropped. With a weak focal length, a height check tag on an object of known height sets the camera height instead.
+// objH: the object's height (mm), used with the tag. -> { N (object's local frame), D, sd (1-sigma of D, relative), tilt, f, f35,
+// src: 'manual'|'exif'|'sheet'|'tag'|'zoom'|'default', note, tag: null | { k, D (from tag and objH), top (tag height from the camera model), sdTop, agree } }
+export function resolveCamera(cd, lens = {}, objH = 0) {
   if (!cd || !cd.H) return null;
   const { w, h } = cd, sh = cd.sheet || {}, ex = cd.exif, off = (f) => Math.abs(Math.log(sh.f / f));
-  let f, src, note = '';
-  if (lens.f35 > 0) { f = f35ToPx(lens.f35, w, h); src = 'manual'; }
+  let f, src, note = '', sd;
+  if (lens.f35 > 0) { f = f35ToPx(lens.f35, w, h); src = 'manual'; sd = 0.03; }
   else if (ex && ex.f35 > 0) {
     // Whether a 35 mm equivalent includes digital zoom differs between makers; the sheet decides when it can, otherwise EXIF is taken as is.
     let fe = f35ToPx(ex.f35, w, h);
     if (ex.zoom > 1.01 && sh.ok && off(fe * ex.zoom) < off(fe)) fe *= ex.zoom;
-    if (sh.ok && off(fe) > Math.max(0.15, 3 * sh.rel)) { f = sh.f; src = 'sheet'; note = 'exif-mismatch'; } else { f = fe; src = 'exif'; }
-  } else if (sh.ok) { f = sh.f; src = 'sheet'; }
-  else { f = f35ToPx(F35_DEFAULT * (lens.zoom > 0 ? lens.zoom : 1), w, h); src = lens.zoom > 0 ? 'zoom' : 'default'; }
-  const p = poseFromH(cd.H, f, w, h), o = cd.o || [0, 0];
-  return { N: [p.N[0] - o[0], p.N[1] - o[1]], D: p.D, tilt: p.tilt, f, f35: pxToF35(f, w, h), src, note, rel: src === 'sheet' ? sh.rel : null, exifF35: ex ? ex.f35 : 0, sheetF35: sh.f > 0 ? pxToF35(sh.f, w, h) : 0 };
+    if (sh.ok && (ex.cropped || off(fe) > Math.max(0.15, 3 * sh.rel))) { f = sh.f; src = 'sheet'; sd = sh.rel + 0.01; note = ex.cropped ? 'exif-cropped' : 'exif-mismatch'; }
+    else { f = fe; src = 'exif'; sd = ex.cropped ? 0.2 : 0.03; if (ex.cropped) note = 'exif-cropped'; }
+  } else if (sh.ok) { f = sh.f; src = 'sheet'; sd = sh.rel + 0.01; }
+  else { f = f35ToPx(F35_DEFAULT * (lens.zoom > 0 ? lens.zoom : 1), w, h); src = lens.zoom > 0 ? 'zoom' : 'default'; sd = 0.15; }
+  let p = poseFromH(cd.H, f, w, h), tag = null;
+  const t = cd.tag;
+  if (t && t.ok && t.k > 1 + 2 * t.sd) {
+    const z = objH > 0 ? objH + TAG.thick : 0, Dt = z > 0 ? dFromTag(t.k, z) : 0, sdT = t.sd / (t.k - 1);
+    if (Dt > 0 && sd > 0.1 && sdT < sd) {
+      // D is close to proportional to f: a few fixed-point steps find the focal length that puts the camera where the tag says
+      for (let i = 0; i < 8; i++) { f *= Dt / p.D; p = poseFromH(cd.H, f, w, h); }
+      src = 'tag'; sd = sdT;
+    }
+    const top = zFromTag(t.k, p.D) - TAG.thick;
+    tag = { state: 'ok', k: t.k, D: Dt, top, sdTop: Math.hypot(p.D * t.sd / (t.k * t.k), top * sd), agree: Dt > 0 && src !== 'tag' ? Math.abs(Dt / p.D - 1) <= 2.5 * Math.hypot(sd, sdT) : null };
+  } else if (t) tag = { state: t.ok ? 'sheet' : 'tilted', k: t.k };
+  const o = cd.o || [0, 0];
+  return { N: [p.N[0] - o[0], p.N[1] - o[1]], D: p.D, sd, tilt: p.tilt, f, f35: pxToF35(f, w, h), src, note, rel: src === 'sheet' ? sh.rel : null, exifF35: ex ? ex.f35 : 0, sheetF35: sh.f > 0 ? pxToF35(sh.f, w, h) : 0, tag };
 }
 
 // ---------- footprint correction ----------

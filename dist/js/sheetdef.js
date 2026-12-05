@@ -8,8 +8,11 @@ export const SHEET = {
   roi: { x0: 10, y0: 36, x1: 200, y1: 261 },            // usable object area between the markers
   gridMinor: 10, gridMajor: 50,
 };
+// Height check tag: a 16 mm marker (5 x 5 cells of 3.2 mm, own code) on a 22 mm paper square, laid flat on top of an object. Printed on page 2 of the sheet.
+export const TAG = { id: 4, code: 78, size: 16, card: 22, thick: 0.2 };
+export const tagCorners = () => { const s = TAG.size; return [[0, 0], [s, 0], [s, s], [0, s]]; };
 export function codeGrid(id) {
-  const c = SHEET.codes[id], g = [];
+  const c = id === TAG.id ? TAG.code : SHEET.codes[id], g = [];
   for (let i = 0; i < 3; i++) { g.push([]); for (let j = 0; j < 3; j++) g[i].push((c >> (3 * i + j)) & 1); }
   return g;
 }

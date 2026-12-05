@@ -1,10 +1,11 @@
 // Unit tests for the height correction (node --test tests/unit). Synthetic cameras: tests/unit/synthcam.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readExif, f35ToPx, pxToF35, focalFromExif, focalFromH, focalFromSheet, poseFromH, cameraData, resolveCamera, footPoint, correctOutline, correctionInfo, hullIntersect, lowCamera, F35_DEFAULT } from '../../dist/js/camera.js';
+import { readExif, f35ToPx, pxToF35, focalFromExif, focalFromH, focalFromSheet, poseFromH, cameraData, resolveCamera, footPoint, correctOutline, correctionInfo, hullIntersect, lowCamera, F35_DEFAULT, tagScale, dFromTag, zFromTag, oddAspect } from '../../dist/js/camera.js';
 import { homography, minRect, area, perimeter, nearestOnPolygon, inv3, applyH } from '../../dist/js/geom.js';
 import { initManifold, polyIntersect, getM } from '../../dist/js/bin.js';
-import { makeCamera, markerObs, rectifiedSilhouette, boxPoints, rect, cylinderPoints } from './synthcam.mjs';
+import { TAG, tagCorners } from '../../dist/js/sheetdef.js';
+import { makeCamera, markerObs, rectifiedSilhouette, boxPoints, rect, cylinderPoints, mulberry32 } from './synthcam.mjs';
 
 const W = 1500, Hh = 2000, F = 0.85 * Hh; // decoded portrait phone photo, focal length as in tools/synth.py
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -184,6 +185,68 @@ test('resolveCamera: manual > EXIF > sheet > zoom / default; stale EXIF overrule
   assert.equal(resolveCamera(flat).src, 'default'); const z2 = resolveCamera(flat, { zoom: 2 }); assert.equal(z2.src, 'zoom'); assert.ok(Math.abs(z2.f35 - 52) < 1e-9);
   assert.ok(Math.abs(z2.D / resolveCamera(flat).D - 2) < 0.02, 'camera height scales with the focal length');
   const local = resolveCamera({ ...flat, o: [100, 150] }); assert.ok(dist(local.N, [resolveCamera(flat).N[0] - 100, resolveCamera(flat).N[1] - 150]) < 1e-9);
+});
+// ---------- height check tag ----------
+// Tag (16 mm square, TAG.thick of paper) lying on top of an object of height h, centre c, turned by deg; optionally tipped by `tip` degrees about its x axis.
+function tagSeen(cam, Hfit, { c, h, deg = 0, tip = 0, sigma = 0, seed = 3 }) {
+  const rnd = mulberry32(seed), g = () => Math.sqrt(-2 * Math.log(Math.max(1e-12, rnd()))) * Math.cos(2 * Math.PI * rnd());
+  const local = tagCorners(), s = TAG.size, a = deg * Math.PI / 180, ct = Math.cos(tip * Math.PI / 180), st = Math.sin(tip * Math.PI / 180), Hi = inv3(Hfit);
+  const seen = local.map(([x, y]) => {
+    const lx = x - s / 2, ly = (y - s / 2) * ct, lz = (y - s / 2) * st, X = c[0] + lx * Math.cos(a) - ly * Math.sin(a), Y = c[1] + lx * Math.sin(a) + ly * Math.cos(a);
+    const q = cam.project([X, Y, -(h + TAG.thick) - lz]);
+    return applyH(Hi, q[0] + sigma * g(), q[1] + sigma * g());
+  });
+  return tagScale(local, seen);
+}
+test('tagScale: magnification of a flat tag is D / (D - z) for any pose; camera height and tag height follow without a focal length', () => {
+  for (const [N, D, roll, h] of [[[105, 150], 400, 0, 20], [[30, 250], 360, 35, 35], [[190, 20], 450, -60, 12]]) {
+    const cam = makeCamera({ f: F, w: W, h: Hh, N, D, roll }), t = tagSeen(cam, cam.H, { c: [80, 170], h, deg: 30 }), z = h + TAG.thick;
+    assert.ok(t.ok && t.rms < 1e-9 && t.aniso < 1e-6, JSON.stringify(t));
+    assert.ok(Math.abs(t.k - D / (D - z)) < 1e-12, `k ${t.k} vs ${D / (D - z)}`);
+    assert.ok(Math.abs(dFromTag(t.k, z) - D) < 1e-6 && Math.abs(zFromTag(t.k, D) - z) < 1e-9);
+  }
+});
+test('tag, lens unknown: camera height from the tag, corrected footprint within 0.5 mm', async () => {
+  await initManifold();
+  const rows = [];
+  for (const [N, D, h, seed] of [[[110, 150], 400, 25, 21], [[100, 145], 330, 30, 22], [[108, 152], 470, 40, 23]]) {
+    const cam = makeCamera({ f: F, w: W, h: Hh, N, D }), o = markerObs(cam, 0.3, seed), Hfit = homography(o.src, o.dst), foot = rect(95, 150, 60, 36, 15);
+    const tag = tagSeen(cam, Hfit, { c: [95, 150], h, deg: 70, sigma: 0.3, seed }), raw = rectifiedSilhouette(cam, boxPoints(foot, h), Hfit);
+    const cd = cameraData({ H: Hfit, w: W, h: Hh, src: o.src, dst: o.dst, rms: 0.35, tag });
+    assert.equal(resolveCamera(cd).src, 'default', 'straight down without EXIF: no focal length');
+    const est = resolveCamera(cd, {}, h);
+    assert.equal(est.src, 'tag');
+    const t = minRect(foot), b = minRect(correctOutline(raw, est, h, 'box', polyIntersect)), d = minRect(correctOutline(raw, resolveCamera(cd), h, 'box', polyIntersect));
+    rows.push({ D, h, Dtag: +est.D.toFixed(1), sd: +est.sd.toFixed(3), corrected: [+(b.l - t.l).toFixed(2), +(b.w - t.w).toFixed(2)], default26: [+(d.l - t.l).toFixed(2), +(d.w - t.w).toFixed(2)] });
+    assert.ok(Math.abs(est.D / D - 1) < 3 * est.sd + 0.01, JSON.stringify(rows.at(-1)));
+    assert.ok(Math.abs(b.l - t.l) < 0.5 && Math.abs(b.w - t.w) < 0.5, JSON.stringify(rows.at(-1)));
+  }
+  console.log(rows);
+});
+test('tag, lens known: measures the object height and cross-checks the entered one', () => {
+  const D = 400, h = 30, cam = makeCamera({ f: F, w: W, h: Hh, N: [100, 140], D }), o = markerObs(cam, 0.3, 31), Hfit = homography(o.src, o.dst);
+  const tag = tagSeen(cam, Hfit, { c: [90, 160], h, deg: 10, sigma: 0.3, seed: 31 }), cd = cameraData({ H: Hfit, w: W, h: Hh, src: o.src, dst: o.dst, rms: 0.35, exif: { f35: pxToF35(F, W, Hh) }, tag });
+  const none = resolveCamera(cd);
+  assert.equal(none.src, 'exif'); assert.equal(none.tag.state, 'ok');
+  assert.ok(Math.abs(none.tag.top - h) < 2.5 * none.tag.sdTop && none.tag.sdTop < 2, `top ${none.tag.top.toFixed(2)} ± ${none.tag.sdTop.toFixed(2)}`);
+  assert.equal(resolveCamera(cd, {}, h).tag.agree, true);
+  assert.equal(resolveCamera(cd, {}, 2 * h).tag.agree, false, 'a wrong height must be flagged');
+  assert.equal(resolveCamera(cd, {}, h).src, 'exif', 'EXIF stays the camera source; the tag only checks it');
+});
+test('tag: tipped or lying on the sheet is reported, not used', () => {
+  const cam = makeCamera({ f: F, w: W, h: Hh, N: [100, 140], D: 400 }), o = markerObs(cam, 0.3, 41), Hfit = homography(o.src, o.dst), base = { H: Hfit, w: W, h: Hh, src: o.src, dst: o.dst, rms: 0.35 };
+  const tipped = tagSeen(cam, Hfit, { c: [90, 160], h: 25, tip: 20, sigma: 0.3, seed: 41 });
+  assert.equal(tipped.ok, false, `aniso ${tipped.aniso}`);
+  const r1 = resolveCamera(cameraData({ ...base, tag: tipped }), {}, 25); assert.equal(r1.tag.state, 'tilted'); assert.equal(r1.src, 'default');
+  const onSheet = tagSeen(cam, Hfit, { c: [90, 160], h: 0, sigma: 0.3, seed: 42 });
+  assert.equal(resolveCamera(cameraData({ ...base, tag: onSheet }), {}, 25).tag.state, 'sheet');
+});
+test('oddAspect: camera aspect ratios pass, free crops are flagged', () => {
+  for (const [w, h] of [[4032, 3024], [3024, 4032], [2000, 1500], [4000, 2250], [2400, 1080], [3000, 3000], [6000, 4000]]) assert.equal(oddAspect(w, h), false, `${w}x${h}`);
+  for (const [w, h] of [[2000, 1700], [1234, 2000], [3024, 2500]]) assert.equal(oddAspect(w, h), true, `${w}x${h}`);
+  const cam = makeCamera({ f: F, w: W, h: Hh, N: [100, 140], D: 400 }), o = markerObs(cam, 0.3, 51);
+  const r = resolveCamera(cameraData({ H: homography(o.src, o.dst), w: 1500, h: 1800, src: o.src, dst: o.dst, rms: 0.35, exif: { f35: 26 } }));
+  assert.equal(r.note, 'exif-cropped'); assert.ok(r.sd > 0.1, 'cropped EXIF counts as weak');
 });
 test('correctOutline: off without height, without camera, or for objects taller than half the camera height', () => {
   const raw = rect(0, 0, 40, 20, 0), cam = { N: [100, 0], D: 300 };

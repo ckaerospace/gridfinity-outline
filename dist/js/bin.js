@@ -1,6 +1,6 @@
 // Gridfinity bin builder (manifold-3d WASM CSG) + layout analysis + binary STL writer.
 import Module from '../vendor/manifold.js';
-import { bbox, rotPt, pointAtT, ensureCCW } from './geom.js';
+import { bbox, rotPt, pointAtT, ensureCCW, area } from './geom.js';
 
 export const GF = { pitch: 42, hUnit: 7, clearance: 0.5, topR: 3.75, foot: { chamfer1: 0.8, vert: 1.8, chamfer2: 2.15 }, wall: 1.2, maxUnits: 12 };
 GF.minFloorAboveFoot = 0.8;
@@ -44,6 +44,12 @@ function lipSolid(W, D, H) {
   return outer.subtract(inner);
 }
 const cs = (poly) => M.CrossSection.ofPolygons([ensureCCW(poly)], 'Positive');
+// Largest piece of A ∩ B (exact, Clipper2). Used by the height correction (camera.js correctOutline).
+export function polyIntersect(A, B) {
+  const a = cs(A), b = cs(B), r = a.intersect(b), polys = r.toPolygons(); [a, b, r].forEach((x) => x.delete && x.delete());
+  let best = null; for (const p of polys) if (!best || Math.abs(area(p)) > Math.abs(area(best))) best = p;
+  return best ? best.map((q) => [q[0], q[1]]) : [];
+}
 
 export function effective(project, o) {
   const d = project.defaults;

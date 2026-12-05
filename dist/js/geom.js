@@ -10,16 +10,23 @@ export function solveLinear(A, b) { // gaussian elimination, A n x n
   for (let r = n - 1; r >= 0; r--) { let s = M[r][n]; for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k]; x[r] = s / M[r][r]; }
   return x;
 }
-// DLT from 4+ point pairs (least squares via normal equations); returns 9-array row-major
+// DLT from 4+ point pairs (least squares via normal equations) on Hartley-normalised points (centroid 0, mean distance sqrt 2):
+// mm and px coordinates differ by orders of magnitude and the small perspective terms (H[6], H[7]) need the conditioning. Returns 9-array row-major.
+function normPts(pts) {
+  let mx = 0, my = 0; for (const [x, y] of pts) { mx += x; my += y; } mx /= pts.length; my /= pts.length;
+  let d = 0; for (const [x, y] of pts) d += Math.hypot(x - mx, y - my); const s = Math.SQRT2 * pts.length / (d || 1);
+  return { T: [s, 0, -s * mx, 0, s, -s * my, 0, 0, 1], p: pts.map(([x, y]) => [s * (x - mx), s * (y - my)]) };
+}
 export function homography(src, dst) {
+  const a = normPts(src), b = normPts(dst);
   const AtA = Array.from({ length: 8 }, () => new Array(8).fill(0)), Atb = new Array(8).fill(0);
   const add = (row, v) => { for (let i = 0; i < 8; i++) { Atb[i] += row[i] * v; for (let j = 0; j < 8; j++) AtA[i][j] += row[i] * row[j]; } };
   for (let k = 0; k < src.length; k++) {
-    const [x, y] = src[k], [u, v] = dst[k];
+    const [x, y] = a.p[k], [u, v] = b.p[k];
     add([x, y, 1, 0, 0, 0, -u * x, -u * y], u);
     add([0, 0, 0, x, y, 1, -v * x, -v * y], v);
   }
-  const h = solveLinear(AtA, Atb); return [...h, 1];
+  const H = mul3(inv3(b.T), mul3([...solveLinear(AtA, Atb), 1], a.T)); return H.map((v) => v / H[8]);
 }
 export function applyH(H, x, y) { const w = H[6] * x + H[7] * y + H[8]; return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w]; }
 export function mul3(A, B) { const C = new Array(9).fill(0); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) C[3 * i + j] += A[3 * i + k] * B[3 * k + j]; return C; }
@@ -124,32 +131,6 @@ export function minRect(p) {
   const um = (best.u0 + best.u1) / 2, vm = (best.v0 + best.v1) / 2;
   let L = best.w, S = best.l, ang = best.ang; if (S > L) { [L, S] = [S, L]; ang += Math.PI / 2; }
   return { w: S, l: L, angle: ang * 180 / Math.PI, cx: um * best.ux - vm * best.uy, cy: um * best.uy + vm * best.ux };
-}
-// Pinhole camera pose from a sheet(mm) -> image(px) homography. Focal length is NOT known (no EXIF in the browser): fr * long side, default 0.78 (typical phone main camera).
-// -> { x, y, z }: the camera's foot point on the sheet plane (mm) and its height above the sheet (mm). Uncertain by roughly +-30 percent in z (z scales with the focal length).
-export function cameraFromH(H, imgW, imgH, fr = 0.78) {
-  const f = fr * Math.max(imgW, imgH), cx = imgW / 2, cy = imgH / 2;
-  const col = (j) => [(H[j] - cx * H[6 + j]) / f, (H[3 + j] - cy * H[6 + j]) / f, H[6 + j]];
-  const a = col(0), b = col(1), t = col(2); let s = 1 / Math.hypot(...a); if (t[2] < 0) s = -s;
-  const r1 = a.map((v) => v * s), r2 = b.map((v) => v * s), tt = t.map((v) => v * s);
-  const r3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
-  const C = [-(r1[0] * tt[0] + r1[1] * tt[1] + r1[2] * tt[2]), -(r2[0] * tt[0] + r2[1] * tt[1] + r2[2] * tt[2]), -(r3[0] * tt[0] + r3[1] * tt[1] + r3[2] * tt[2])];
-  return { x: C[0], y: C[1], z: Math.abs(C[2]) };
-}
-// Footprint estimate of an object of height h: the visible silhouette is dominated by the top face, which is the base scaled by z/(z-h) about the camera foot point.
-export function correctForHeight(outline, cam, h) {
-  if (!(h > 0) || !cam || h >= cam.z * 0.6) return outline; const k = (cam.z - h) / cam.z;
-  const sc = outline.map(([x, y]) => [cam.x + (x - cam.x) * k, cam.y + (y - cam.y) * k]);
-  // The footprint also lies inside the silhouette itself (base is part of it): clip the shrunken copy by the silhouette's convex hull, removing the part that slid out on the camera side.
-  const hull = convexHull(outline); let sub = sc;
-  const n = hull.length;
-  for (let i = 0; i < n && sub.length; i++) { // Sutherland-Hodgman, hull is CCW (cross > 0 inside)
-    const A = hull[i], B = hull[(i + 1) % n], inside = (q) => (B[0] - A[0]) * (q[1] - A[1]) - (B[1] - A[1]) * (q[0] - A[0]) >= 0, out = [];
-    for (let j = 0; j < sub.length; j++) { const P = sub[j], Q = sub[(j + 1) % sub.length], ip = inside(P), iq = inside(Q);
-      if (ip) out.push(P);
-      if (ip !== iq) { const d1 = (B[0] - A[0]) * (P[1] - A[1]) - (B[1] - A[1]) * (P[0] - A[0]), d2 = (B[0] - A[0]) * (Q[1] - A[1]) - (B[1] - A[1]) * (Q[0] - A[0]), t = d1 / (d1 - d2); out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]); } }
-    sub = out; }
-  return sub.length >= 3 ? sub : sc;
 }
 export function convexHull(p) { // CCW in math orientation (y up)
   const pts = p.map((q) => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];

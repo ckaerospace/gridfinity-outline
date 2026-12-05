@@ -237,8 +237,11 @@ export function hullIntersect(A, B) {
 }
 export const MAX_H_FRAC = 0.5; // object taller than half the camera height: not corrected (the model is too sensitive there)
 // Footprint of an object of height h (mm) from its traced silhouette `raw` (sheet mm, same frame as cam.N).
+// The camera is put at the upper end of its height uncertainty (cam.sd, one standard deviation): too high a camera corrects too little,
+// which leaves the pocket a little large instead of too small.
 export function correctOutline(raw, cam, h, shape = 'round', intersect = hullIntersect) {
   if (!(h > 0) || !cam || !(cam.D > 0) || h >= cam.D * MAX_H_FRAC || !raw || raw.length < 3) return raw;
+  cam = { N: cam.N, D: cam.D * (1 + (cam.sd > 0 ? cam.sd : 0)) };
   const s = SHAPES[shape] || SHAPES.round, zf = h * s.far, zn = h * s.near, at = (z) => raw.map((p) => footPoint(p, cam, z));
   let r = at(zf);
   if (zn === zf) return r;

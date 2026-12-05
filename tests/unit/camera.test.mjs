@@ -103,8 +103,11 @@ test('box: corrected footprint matches the truth; uncorrected error is r*h/(D-h)
   const foot = rect(95, 160, 60, 40, 25), h = 30;
   // exact pose (camera known): every vertex back on the footprint
   const c0 = boxCase({ N: [140, 120], D: 400, h, foot, lens: { f35: pxToF35(F, W, Hh) } });
-  const corr0 = correctOutline(c0.raw, c0.est, h, 'box', polyIntersect);
+  const corr0 = correctOutline(c0.raw, { ...c0.est, sd: 0 }, h, 'box', polyIntersect);
   assert.ok(hausdorff(corr0, foot) < 1e-6, 'exact: ' + hausdorff(corr0, foot));
+  // as used: camera height at the upper end of its uncertainty (3 % for a known lens) leaves a little on every side, never less than the footprint
+  const corrS = correctOutline(c0.raw, c0.est, h, 'box', polyIntersect), ms = minRect(corrS), mt = minRect(foot);
+  assert.ok(outside(foot, corrS) < 1e-6 && ms.l - mt.l < 0.5 && ms.w - mt.w < 0.5, `with margin ${ms.l.toFixed(2)} x ${ms.w.toFixed(2)}`);
   // uncorrected: the farthest corner traces at r * D / (D - h) from N
   const far = foot.reduce((a, p) => (dist(p, c0.cam.N) > dist(a, c0.cam.N) ? p : a)), r = dist(far, c0.cam.N), seen = c0.raw.reduce((a, p) => (dist(p, c0.cam.N) > dist(a, c0.cam.N) ? p : a));
   assert.ok(Math.abs(dist(seen, c0.cam.N) - r * 400 / 370) < 1e-6);
@@ -124,18 +127,25 @@ test('box, realistic: tilted camera, 0.5 px corner noise, focal length estimated
   }
   console.log(rows);
 });
-test('box, straight down: EXIF focal length gives an exact correction, the 26 mm default a small over-correction', async () => {
+test('box, straight down: EXIF focal length gives a near-exact correction; the assumed 26 mm, used cautiously, is safe for main cameras only', async () => {
   await initManifold();
-  const foot = rect(70, 120, 50, 30, 30), h = 25, cam = makeCamera({ f: F, w: W, h: Hh, N: [110, 150], D: 400 }), o = markerObs(cam, 0.3, 5), Hfit = homography(o.src, o.dst);
-  const raw = rectifiedSilhouette(cam, boxPoints(foot, h), Hfit), f35 = pxToF35(F, W, Hh);
-  const exif = resolveCamera(cameraData({ H: Hfit, w: W, h: Hh, src: o.src, dst: o.dst, rms: 0.35, exif: { f35 } }));
-  assert.equal(exif.src, 'exif'); assert.ok(Math.abs(exif.D / 400 - 1) < 0.01);
-  const ce = minRect(correctOutline(raw, exif, h, 'box', polyIntersect)), t = minRect(foot);
-  assert.ok(Math.abs(ce.l - t.l) < 0.3 && Math.abs(ce.w - t.w) < 0.3);
-  const def = resolveCamera(cameraData({ H: Hfit, w: W, h: Hh, src: o.src, dst: o.dst, rms: 0.35 }));
-  assert.equal(def.src, 'default'); assert.ok(Math.abs(def.f35 - F35_DEFAULT) < 1e-9);
-  const cd = minRect(correctOutline(raw, def, h, 'box', polyIntersect));
-  assert.ok(cd.l < t.l + 0.05 && cd.l > t.l - 1.0, `default focal: ${cd.l.toFixed(2)} vs ${t.l}`); // f35 29.4 true vs 26 assumed: D 12% low
+  const foot = rect(70, 120, 50, 30, 30), h = 25, t = minRect(foot), rows = [];
+  for (const f35 of [23, 26, 29.4, 38, 52]) { // phone main cameras 23 to 28 mm; 38: 1.5x zoom; 52: 2x zoom
+    const f = f35ToPx(f35, W, Hh), cam = makeCamera({ f, w: W, h: Hh, N: [110, 150], D: 400 }), o = markerObs(cam, 0.3, 5), Hfit = homography(o.src, o.dst);
+    const raw = rectifiedSilhouette(cam, boxPoints(foot, h), Hfit);
+    const exif = resolveCamera(cameraData({ H: Hfit, w: W, h: Hh, src: o.src, dst: o.dst, rms: 0.35, exif: { f35 } }));
+    assert.equal(exif.src, 'exif'); assert.ok(Math.abs(exif.D / 400 - 1) < 0.01);
+    const ce = minRect(correctOutline(raw, exif, h, 'box', polyIntersect));
+    assert.ok(ce.l - t.l > -0.05 && ce.l - t.l < 0.3 && ce.w - t.w > -0.05 && ce.w - t.w < 0.3, `exif ${f35}: ${ce.l.toFixed(2)} x ${ce.w.toFixed(2)}`);
+    const def = resolveCamera(cameraData({ H: Hfit, w: W, h: Hh, src: o.src, dst: o.dst, rms: 0.35 }));
+    assert.equal(def.src, 'default'); assert.ok(Math.abs(def.f35 - F35_DEFAULT) < 1e-9);
+    const cd = minRect(correctOutline(raw, def, h, 'box', polyIntersect)), zoomed = f35 > 30;
+    rows.push({ f35, exif: [+(ce.l - t.l).toFixed(2), +(ce.w - t.w).toFixed(2)], assumed26: [+(cd.l - t.l).toFixed(2), +(cd.w - t.w).toFixed(2)] });
+    // main camera: D comes out 13 % low at worst (29.4 mm), the one-sigma margin (15 %) covers it; a zoomed shot needs the zoom answer in the UI
+    if (!zoomed) assert.ok(cd.l - t.l > -0.05 && cd.w - t.w > -0.05, JSON.stringify(rows.at(-1)));
+    else assert.ok(cd.l - t.l < 0, 'zoomed shot with the lens assumed over-corrects: ' + JSON.stringify(rows.at(-1)));
+  }
+  console.log(rows);
 });
 
 // ---------- lying cylinder: why "round" exists ----------
@@ -163,7 +173,7 @@ test('L-shaped prism: exact with polygon intersection, conservative with the hul
   const csOf = (p) => M.CrossSection.ofPolygons([area(p) > 0 ? p : [...p].reverse()], 'Positive');
   let u = csOf(base); for (const q of [top, ...quads]) u = u.add(csOf(q));
   const img = u.toPolygons().reduce((a, p) => (Math.abs(area(p)) > Math.abs(area(a)) ? p : a)), Hi = inv3(cam.H), raw = img.map(([x, y]) => applyH(Hi, x, y));
-  const est = resolveCamera(cameraData({ H: cam.H, w: W, h: Hh }), { f35: pxToF35(F, W, Hh) });
+  const est = { ...resolveCamera(cameraData({ H: cam.H, w: W, h: Hh }), { f35: pxToF35(F, W, Hh) }), sd: 0 };
   const exact = correctOutline(raw, est, h, 'box', polyIntersect), hull = correctOutline(raw, est, h, 'box', hullIntersect);
   const t = minRect(Lp), e = minRect(exact), excess = (Math.abs(area(exact)) - Math.abs(area(Lp))) / perimeter(Lp);
   console.log({ raw: +((Math.abs(area(raw)) - Math.abs(area(Lp))) / perimeter(Lp)).toFixed(2), exact: +excess.toFixed(3), hull: +((Math.abs(area(hull)) - Math.abs(area(Lp))) / perimeter(Lp)).toFixed(2), hausdorff: +hausdorff(exact, Lp).toFixed(2) });

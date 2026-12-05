@@ -192,10 +192,10 @@ details.more[open]>:not(summary){animation:rise .28s var(--ease)}
 .shootart .acc{fill:var(--ac-ink)}
 .stack{display:flex;flex-direction:column;gap:10px}
 .guide{list-style:none;margin:2px 0 0;padding:0;counter-reset:g}
-.guide li{counter-increment:g;display:grid;grid-template-columns:28px 1fr;gap:4px;padding:12px 0;border-top:1px solid var(--line);font-size:13.5px;line-height:1.5;color:var(--tx2)}
+.guide li{counter-increment:g;position:relative;padding:12px 0 12px 32px;border-top:1px solid var(--line);font-size:13.5px;line-height:1.5;color:var(--tx2)}
 .guide li:last-child{border-bottom:1px solid var(--line)}
-.guide li::before{content:"0" counter(g);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--mu);font-variant-numeric:tabular-nums;padding-top:2px}
-.guide b{color:var(--tx);font-weight:600}
+.guide li::before{content:"0" counter(g);position:absolute;left:0;top:14px;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--mu);font-variant-numeric:tabular-nums}
+.guide b{display:block;margin-bottom:2px;color:var(--tx);font-weight:600}
 
 /* ---------- capture: review ---------- */
 .review{gap:12px}

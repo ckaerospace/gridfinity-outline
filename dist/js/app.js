@@ -1,5 +1,6 @@
 import { arrange } from './pack.js';
-import { initManifold, analyze, buildBin, saveParams, toSTL, meshOf, findSpot, effective, GF, outerWall } from './bin.js';
+import { initManifold, analyze, buildBin, buildFitTest, saveParams, toSTL, meshOf, findSpot, effective, depthFor, polyIntersect, GF, outerWall, FIT } from './bin.js';
+import { resolveCamera, correctOutline } from './camera.js';
 import { putProject, getProject, listProjects, deleteProject, newId } from './store.js';
 import { worldGeometry, toSVG, toDXF } from './export2d.js';
 import { openCapture } from './capture.js';
@@ -77,12 +78,12 @@ function renderPlan() {
   P().objects.forEach((o, i) => {
     const info = a.objects[i], g = geoms[i], sel = o.id === state.sel, isBad = info.issues.some((s) => !s.startsWith('depth'));
     const grp = el('g', { 'data-id': o.id, style: 'cursor:grab' }, svg);
-    const shade = 0.12 + 0.28 * (info.eff.depth / depthMax);
-    el('path', { d: path(info.poly), fill: isBad ? bad : ac, 'fill-opacity': shade, stroke: isBad ? bad : sel ? ac : mu, 'stroke-width': sel ? 0.9 : 0.5 }, grp);
-    el('path', { d: path(g.outline), fill: 'none', stroke: tx, 'stroke-opacity': 0.55, 'stroke-width': 0.3 }, grp);
-    const c = centroid(g.outline), t = el('text', { x: c[0], y: c[1], 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: tx, 'font-size': 5, 'font-family': 'system-ui,sans-serif', 'pointer-events': 'none' }, grp);
+    const shade = 0.08 + 0.2 * (info.eff.depth / depthMax);
+    el('path', { d: path(info.poly), fill: isBad ? bad : tx, 'fill-opacity': shade, stroke: isBad ? bad : sel ? ac : mu, 'stroke-width': sel ? 0.8 : 0.4 }, grp);
+    el('path', { d: path(g.outline), fill: 'none', stroke: tx, 'stroke-opacity': 0.6, 'stroke-width': 0.3 }, grp);
+    const FF = 'Inter,system-ui,sans-serif', c = centroid(g.outline), t = el('text', { x: c[0], y: c[1], 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: tx, 'font-size': 4.6, 'font-weight': 600, 'font-family': FF, 'pointer-events': 'none' }, grp);
     t.textContent = r1(info.eff.depth) + ' mm';
-    { const mr = minRect(o.outline), t2 = el('text', { x: c[0], y: c[1] + 5, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: tx, 'fill-opacity': 0.6, 'font-size': 3.2, 'font-family': 'system-ui,sans-serif', 'pointer-events': 'none' }, grp); t2.textContent = r1(mr.l) + ' x ' + r1(mr.w); }
+    { const mr = minRect(o.outline), t2 = el('text', { x: c[0], y: c[1] + 5, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: tx, 'fill-opacity': 0.6, 'font-size': 3.1, 'font-family': FF, 'pointer-events': 'none' }, grp); t2.textContent = r1(mr.l) + ' × ' + r1(mr.w); }
     g.notches.forEach((n, k) => { el('circle', { cx: n.x, cy: n.y, r: n.r, fill: 'none', stroke: tx, 'stroke-width': 0.4, 'stroke-dasharray': '1.5 1.2', 'pointer-events': 'none' }, grp);
       if (sel) el('circle', { cx: n.x, cy: n.y, r: 3.2, fill: tx, stroke: ac, 'stroke-width': 1, 'data-notch': k, style: 'cursor:grab' }, svg); });
     if (sel) { // rotate handle
@@ -171,10 +172,19 @@ function renderPanel() {
   act.querySelector('#aNotch').onclick = () => { state.notchMode = !state.notchMode; if (state.view !== 'plan') setView('plan'); renderSummary(); renderPanel(); };
   act.querySelector('#a90').onclick = () => { o.rot = ((((o.rot || 0) + 90 + 180) % 360) - 180); resolveOverlap(o); refresh(); };
   box.appendChild(act);
+  if (o.height > 0) { const n = document.createElement('p'); n.className = 'note hcline';
+    n.innerHTML = `Height <b>${r1(o.height)} mm</b> · ${o.shape === 'box' ? 'straight' : 'rounded'} · footprint corrected${o.depth == null ? ` · depth ${r1(depthFor(o.height))} mm (two thirds)` : ''}`; box.appendChild(n); }
   const more = document.createElement('details'); more.className = 'more'; more.open = localStorage.getItem('gf-more-obj') === '1'; more.ontoggle = () => localStorage.setItem('gf-more-obj', more.open ? '1' : '0');
   more.innerHTML = '<summary>More</summary>'; box.appendChild(more);
   { const mr = minRect(o.outline), pr = minRect(info.poly), n = document.createElement('p'); n.className = 'note';
     n.textContent = `Object ${r1(mr.l)} × ${r1(mr.w)} mm · pocket ${r1(pr.l)} × ${r1(pr.w)} mm`; more.appendChild(n); }
+  if (o.raw && o.cam) {
+    more.appendChild(field('Object height', { min: 0, max: 120, step: 0.5, value: o.height || 0, onSet: (v) => { o.height = v; applyHeight(o); resolveOverlap(o); refresh(); } }));
+    const sh = document.createElement('div'); sh.className = 'seg'; sh.id = 'aShape'; sh.setAttribute('role', 'group'); sh.setAttribute('aria-label', 'Shape');
+    sh.innerHTML = `<button data-shape="round" class="${o.shape !== 'box' ? 'on' : ''}">Rounded</button><button data-shape="box" class="${o.shape === 'box' ? 'on' : ''}">Straight</button>`;
+    sh.querySelectorAll('button').forEach((b) => b.onclick = () => { o.shape = b.dataset.shape; applyHeight(o); resolveOverlap(o); refresh(); });
+    more.appendChild(sh);
+  } else { const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Height correction needs a new photo of this object: use Retake photo.'; more.appendChild(n); }
   more.appendChild(mk('notch', 'Notch size', 6, 40, 0.5));
   more.appendChild(field('Rotation', { min: -180, max: 180, step: 1, value: o.rot || 0, unit: '°', onSet: (v) => { o.rot = v; resolveOverlap(o); refresh(); } }));
   const a2 = document.createElement('div'); a2.className = 'actions';
@@ -183,7 +193,8 @@ function renderPanel() {
   a2.querySelector('#aClear').onclick = () => { o.notches = []; refresh(); };
   a2.querySelector('#aLock').onclick = () => { o.locked = !o.locked; refresh(); };
   a2.querySelector('#aDel').onclick = () => removeObj(o);
-  a2.querySelector('#aRe').onclick = async () => { const r = await openCapture($('#capture'), { depth: info.eff.depth, title: 'Retake ' + o.name, onStep }); if (r) { o.outline = r.outline; if (r.photo) o.photo = r.photo; o.notches = []; resolveOverlap(o); refresh(); } };
+  a2.querySelector('#aRe').onclick = async () => { const r = await openCapture($('#capture'), { title: 'Retake ' + o.name, onStep, init: { height: o.height, shape: o.shape, lens: o.lens } });
+    if (r) { Object.assign(o, captured(r)); if (r.photo) o.photo = r.photo; o.notches = []; resolveOverlap(o); refresh(); } };
   more.appendChild(a2);
 }
 function removeObj(o) { const i = P().objects.indexOf(o); if (i < 0) return; P().objects.splice(i, 1); state.sel = P().objects[0]?.id ?? null; refresh(); toast(`Removed ${o.name}. Tap Undo to bring it back.`); }
@@ -231,11 +242,18 @@ document.querySelectorAll('#viewSeg button').forEach((b) => (b.onclick = () => s
 
 // ---------------- add object ----------------
 async function addObject() {
-  const r = await openCapture($('#capture'), { depth: P().defaults.depth, onStep });
-  if (r) { const o = addOutline(r.outline); if (r.photo) { o.photo = r.photo; save(); } }
+  const r = await openCapture($('#capture'), { onStep });
+  if (r) { const o = addOutline(r.outline, captured(r)); if (r.photo) { o.photo = r.photo; save(); } }
 }
-function addOutline(outline) {
-  const o = { id: state.nextId++, name: 'Object ' + (P().objects.length + 1), outline, x: 0, y: 0, rot: 0, margin: null, notch: null, depth: null, notches: [] };
+// What an object keeps from its photo: the traced silhouette and the camera, so height and shape stay editable (height correction, camera.js)
+const captured = (r) => ({ outline: r.outline, raw: r.raw || null, cam: r.cam || null, lens: r.lens || {}, height: r.height || 0, shape: r.shape || 'round' });
+function applyHeight(o) {
+  if (!o.raw || !o.cam) return;
+  const cam = resolveCamera(o.cam, o.lens || {}, o.height || 0);
+  o.outline = (o.height > 0 ? correctOutline(o.raw, cam, o.height, o.shape || 'round', polyIntersect) : o.raw).map(([x, y]) => [+x.toFixed(3), +y.toFixed(3)]);
+}
+function addOutline(outline, extra = {}) {
+  const o = { id: state.nextId++, name: 'Object ' + (P().objects.length + 1), outline, x: 0, y: 0, rot: 0, margin: null, notch: null, depth: null, notches: [], ...extra };
   const spot = findSpot(P(), o, null); if (spot) Object.assign(o, spot); else { o.x = 30; o.y = 30; toast('No free space found; adjust the layout'); }
   P().objects.push(o); state.sel = o.id; state.notchMode = false; refresh(); return o;
 }
@@ -290,6 +308,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 export function exportAll(kind, obj) {
   const a = analyze(P()), g = worldGeometry(P(), a), tag = `${a.nx}x${a.ny}x${a.hu}u`;
   if (kind === 'stl') { const b = buildBin(P(), a); download(toSTL(b), `gridfinity-bin-${tag}.stl`); }
+  if (kind === 'fit') { const b = buildFitTest(P(), a); download(toSTL(b, 'gridfinity-fit-test'), `fit-test-${tag}.stl`); b.delete && b.delete(); }
   if (kind === 'svg') download(toSVG(g, a), `layout-${tag}.svg`);
   if (kind === 'dxf') download(toDXF(g, a), `layout-${tag}.dxf`);
   if (kind === 'osvg') { const i = P().objects.indexOf(obj); download(toSVG([g[i]], null), `${slug(obj.name)}.svg`); }
@@ -301,9 +320,11 @@ $('#btnExport').onclick = () => { state.exportOpen = true; onStep('export'); ope
   box.innerHTML = `<h3>Export</h3>${bad ? `<div class="err">${bad} pocket${bad > 1 ? 's' : ''} overlap or touch the edge. Fix ${bad > 1 ? 'them' : 'it'} before printing (try Arrange).</div>` : ''}
   <div class="expcard"><b>Gridfinity bin ${a.nx}×${a.ny}×${a.hu}u</b><span>${a.W.toFixed(1)} × ${a.D.toFixed(1)} × ${r1(a.Htot)} mm · ${feats.length ? feats.join(', ') : 'plain top, no magnets'}</span><span>${state.est ? state.est + ' (rough, 0.2 mm layers, 15% infill)' : ''}</span></div>
   <button class="primary wide" data-k="stl">Download STL</button>
-  <details class="more"><summary>2D outlines (SVG / DXF)</summary><p class="note">Traced outline, pocket with margin and notches, in millimetres. For laser cutting foam or CAD.</p>
+  <div class="fitrow"><div><b>Fit test</b><small>A ${FIT.h} mm frame of every pocket, as laid out in the bin. Prints in minutes: drop the objects in before printing the bin.</small></div><button class="secondary" data-k="fit">STL</button></div>
+  <details class="more"><summary>2D outlines, SVG and DXF</summary><p class="note">Traced outline, pocket with margin and notches, in millimetres. For laser-cut foam or CAD.</p>
   <div class="actions"><button data-k="svg">Layout SVG</button><button data-k="dxf">Layout DXF</button>${o ? `<button data-k="osvg">${esc(o.name)} SVG</button><button data-k="odxf">${esc(o.name)} DXF</button>` : ''}</div></details>`;
-  box.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { exportAll(b.dataset.k, o); close(); toast('Saved ' + (b.dataset.k === 'stl' ? 'STL' : b.textContent)); });
+  const names = { stl: 'STL', fit: 'fit test' };
+  box.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { exportAll(b.dataset.k, o); close(); toast('Saved ' + (names[b.dataset.k] || b.textContent)); });
 }); };
 
 // ---------------- auto arrange ----------------
@@ -352,7 +373,7 @@ $('#btnArrOpt').onclick = () => openDlg((box, close) => {
   const ar = P().arrange;
   box.innerHTML = `<h3>Auto arrange</h3><p class="note">Packs all pockets (outline + margin + notch clearance) into the smallest bin, using the real shapes. Outer wall is always at least 1.2 mm. Lock an object (object panel) to keep it where it is.</p><div id="arrf"></div>
   <div class="tog"><span>Allow rotation</span><input class="sw" type="checkbox" id="arRot" ${ar.rotate ? 'checked' : ''}></div>
-  <button class="big-btn p" id="arClose" style="width:100%;margin-top:8px">Done</button>`;
+  <button class="primary wide" id="arClose">Done</button>`;
   box.querySelector('#arrf').appendChild(field('Wall between pockets', { min: 1.2, max: 10, step: 0.1, value: ar.wall, onSet: (v) => { ar.wall = v; save(); } }));
   box.querySelector('#arRot').onchange = (e) => { ar.rotate = e.target.checked; save(); };
   box.querySelector('#arClose').onclick = close;
@@ -395,13 +416,16 @@ document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.
 
 // ---------------- first-run intro ----------------
 const INTRO = [
-  ['Print the sheet', 'Print the calibration sheet at 100% scale. Its corner markers let the app measure in millimetres.', '<rect x="14" y="8" width="36" height="48" rx="3"/><rect x="18" y="12" width="5" height="5" class="f"/><rect x="41" y="12" width="5" height="5" class="f"/><rect x="18" y="47" width="5" height="5" class="f"/><rect x="41" y="47" width="5" height="5" class="f"/>'],
-  ['Photograph from above', 'Lay the object on the sheet and shoot from straight above, in soft light. Any angle works; straight is most accurate.', '<rect x="10" y="30" width="44" height="26" rx="3"/><path d="M24 44c3-6 8-7 11-3s6 4 8-1"/><rect x="22" y="6" width="20" height="14" rx="3"/><path d="M32 20v8" stroke-dasharray="2 3"/>'],
-  ['Arrange and print', 'Set each pocket’s depth, add finger notches, check the 3D preview, then download the STL for your slicer.', '<rect x="8" y="14" width="48" height="36" rx="5"/><rect x="14" y="20" width="16" height="24" rx="4"/><circle cx="42" cy="32" r="8"/>']];
+  ['Print the sheet', 'Print the calibration sheet at 100 percent. Its four corner marks let the app measure in millimetres.',
+    '<rect x="60" y="8" width="90" height="124" rx="1"/><rect x="66" y="14" width="11" height="11" class="f"/><rect x="133" y="14" width="11" height="11" class="f"/><rect x="66" y="115" width="11" height="11" class="f"/><rect x="133" y="115" width="11" height="11" class="f"/><path class="m" d="M84 70h42M105 49v42"/>'],
+  ['Photograph from above', 'Lay the object on the sheet. Hold the phone high, zoom in, and use soft light. Tall objects get a height correction.',
+    '<path class="m" d="M105 30 L44 112 M105 30 L166 112" stroke-dasharray="3 4"/><line x1="36" y1="114" x2="174" y2="114" stroke-width="2.5"/><rect x="80" y="96" width="50" height="18" rx="2" class="f"/><rect x="88" y="20" width="34" height="8" rx="2" class="f"/><path class="a" d="M188 22v92M183 22h10M183 114h10"/>'],
+  ['Arrange and print', 'Set each pocket’s depth, add finger notches, check the 3D preview, then download the STL for your slicer.',
+    '<rect x="40" y="24" width="130" height="92" rx="6"/><rect x="54" y="38" width="44" height="64" rx="8"/><circle cx="134" cy="70" r="20"/><path class="a" d="M54 38h44" stroke-width="2"/>']];
 function showIntro(k = 0) {
   const root = $('#intro'); root.hidden = false; const [t, d, art] = INTRO[k], last = k === INTRO.length - 1;
   root.innerHTML = `<div class="ov-head" style="display:flex;justify-content:flex-end"><button class="ghost" id="inSkip">Skip</button></div>
-    <div class="introbody"><svg viewBox="0 0 64 64" class="introart" aria-hidden="true">${art}</svg><h2>${t}</h2><p>${d}</p>
+    <div class="introbody"><svg viewBox="0 0 210 140" class="introart" aria-hidden="true">${art}</svg><p class="micro">0${k + 1} / 0${INTRO.length}</p><h2>${t}</h2><p>${d}</p>
     ${k === 0 ? '<a class="link" href="sheet.html">Open the sheet</a>' : ''}</div>
     <div class="dots">${INTRO.map((_, i) => `<i class="${i === k ? 'on' : ''}"></i>`).join('')}</div>
     <div class="ov-foot">${k ? '<button class="secondary" id="inBack">Back</button>' : ''}<button class="primary" id="inNext">${last ? 'Get started' : 'Next'}</button></div>`;

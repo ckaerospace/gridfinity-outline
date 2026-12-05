@@ -267,3 +267,34 @@ export function segment(cv, seg, tol, edits = [], pick = null, smoothS = SMOOTH_
   m.delete(); contours.delete(); hier.delete();
   return res;
 }
+
+// Stretches of an outline the photo does not clearly prove: little contrast across the edge, or a soft transition (shadow penumbra, blur, a
+// mask that missed the real edge). Sampled every 1 mm. -> { pts (sheet mm), weak (per point), frac (weak share of the perimeter) }
+export function weakEdges(rect, outline, { lowContrast = 30, soft = 0.45, minRun = 4 } = {}) {
+  const { w, h, s, x0, y0 } = rect, d = rect.mat.data, pts = resample(outline, 1), n = pts.length;
+  const col = (x, y) => {
+    const xi = Math.round(x), yi = Math.round(y); let r = 0, g = 0, b = 0, c = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const X = xi + dx, Y = yi + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+      const i = 4 * (Y * w + X); r += d[i]; g += d[i + 1]; b += d[i + 2]; c++;
+    }
+    return c ? [r / c, g / c, b / c] : null;
+  };
+  const diff = (a, b) => (a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0);
+  const raw = pts.map((p, i) => {
+    const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
+    const at = (mm) => col((p[0] + nx * mm - x0) * s, (p[1] + ny * mm - y0) * s), far = diff(at(2.5), at(-2.5)), near = diff(at(0.8), at(-0.8));
+    return far < lowContrast || near < soft * far ? 1 : 0;
+  });
+  // majority over +-2 mm, then only runs of at least minRun mm count
+  const weak = raw.map((_, i) => { let c = 0; for (let k = -2; k <= 2; k++) c += raw[(i + k + n) % n]; return c >= 3; });
+  if (weak.every(Boolean)) return { pts, weak, frac: 1 };
+  const start = weak.findIndex((v) => !v);
+  for (let k = 0, run = []; k <= n; k++) {
+    const i = (start + k) % n;
+    if (k < n && weak[i]) { run.push(i); continue; }
+    if (run.length && run.length < minRun) for (const j of run) weak[j] = false;
+    run = [];
+  }
+  return { pts, weak, frac: weak.filter(Boolean).length / n };
+}

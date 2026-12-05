@@ -1,8 +1,16 @@
 """Synthetic test photos: render the sheet, composite a known shape (mm), apply a random camera pose, lighting gradient, noise."""
-import numpy as np, cv2, json, sys, os, math
+import numpy as np, cv2, json, sys, os, math, struct
 sys.path.insert(0, os.path.dirname(__file__))
-from make_sheet import render_sheet, W as SW, H as SH
+from make_sheet import render_sheet, render_tag, TAG_CARD, W as SW, H as SH
 PPM = 6
+TAG_THICK = 0.2  # sheetdef.js TAG.thick
+
+def exif_app1(f35):
+    """JPEG APP1 segment with a minimal little-endian EXIF block: IFD0 -> Exif IFD -> FocalLengthIn35mmFilm (SHORT)."""
+    ifd0 = struct.pack('<H', 1) + struct.pack('<HHII', 0x8769, 4, 1, 8 + 18) + struct.pack('<I', 0)
+    exif = struct.pack('<H', 1) + struct.pack('<HHIHH', 0xA405, 3, 1, int(round(f35)), 0) + struct.pack('<I', 0)
+    body = b'Exif\x00\x00' + b'II*\x00' + struct.pack('<I', 8) + ifd0 + exif
+    return b'\xff\xe1' + struct.pack('>H', len(body) + 2) + body
 
 def shape_poly(kind, rng):
     t = np.linspace(0, 2 * np.pi, 360, endpoint=False)
@@ -18,8 +26,8 @@ def shape_poly(kind, rng):
 
 COLORS = {'white': (238, 240, 242), 'lightgrey': (205, 205, 208), 'cream': (200, 226, 236), 'blue': (190, 120, 40), 'dark': (50, 52, 58), 'red': (40, 40, 190), 'steel': (150, 150, 156), 'yellow': (60, 200, 235), 'green': (70, 140, 60)}
 
-def make_case(seed, kind, color, tilt, W=2400, H=1800, portrait=False, name=None, out='tests/synth', nomarker=False, sheet='tint', shadow=None, gloss=0.0, height=0.0, fscale=1.0):
-    rng = np.random.default_rng(seed)
+def make_case(seed, kind, color, tilt, W=2400, H=1800, portrait=False, name=None, out='tests/synth', nomarker=False, sheet='tint', shadow=None, gloss=0.0, height=0.0, fscale=1.0, exif=False, tag=False):
+    rng = np.random.default_rng(seed); tag_px = None
     poly = shape_poly(kind, rng)
     ang = rng.uniform(0, 180); c, s = math.cos(math.radians(ang)), math.sin(math.radians(ang))
     poly = poly @ np.array([[c, s], [-s, c]])
@@ -78,6 +86,15 @@ def make_case(seed, kind, color, tilt, W=2400, H=1800, portrait=False, name=None
             j = (i + 1) % n; nx, ny = poly[j][1] - poly[i][1], -(poly[j][0] - poly[i][0]); sh_ = 0.62 + 0.25 * (nx * math.cos(1.0) + ny * math.sin(1.0)) / (math.hypot(nx, ny) + 1e-9)
             paint([base[i], base[j], top[j], top[i]], body * float(np.clip(sh_, 0.45, 0.9)))
         paint(top, body); img = im8.astype(np.float32)
+        if tag:  # height check tag lying flat on the top face, centred, turned at random
+            tg = render_tag(12).astype(np.float32); n = tg.shape[0]; tc = poly.mean(0); ta = math.radians(rng.uniform(-10, 10)); hc = TAG_CARD / 2
+            cm = [(tc[0] + x * math.cos(ta) - y * math.sin(ta), tc[1] + x * math.sin(ta) + y * math.cos(ta)) for x, y in [(-hc, -hc), (hc, -hc), (hc, hc), (-hc, hc)]]
+            Ht = cv2.getPerspectiveTransform(np.float32([[0, 0], [n, 0], [n, n], [0, n]]), np.float32([proj(x, y, height + TAG_THICK) for x, y in cm]))
+            wt = cv2.warpPerspective(tg, Ht, (W, H), flags=cv2.INTER_AREA); wm = cv2.warpPerspective(np.ones((n, n), np.float32), Ht, (W, H), flags=cv2.INTER_AREA)[..., None]
+            img = img * (1 - wm) + wt * wm
+            mk = (TAG_CARD - 16) / 2  # marker inset on the card
+            tag_px = [proj(*(lambda u, v: (tc[0] + u * math.cos(ta) - v * math.sin(ta), tc[1] + u * math.sin(ta) + v * math.cos(ta)))(x - hc, y - hc), height + TAG_THICK).tolist()
+                      for x, y in [(mk, mk), (TAG_CARD - mk, mk), (TAG_CARD - mk, TAG_CARD - mk), (mk, TAG_CARD - mk)]]
     # lighting gradient + vignette + paper tint
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     g = rng.uniform(0.18, 0.32); a = rng.uniform(0, 2 * np.pi)
@@ -89,10 +106,15 @@ def make_case(seed, kind, color, tilt, W=2400, H=1800, portrait=False, name=None
     name = name or f'{kind}_{color}_t{int(tilt)}_s{seed}'
     os.makedirs(out, exist_ok=True)
     cv2.imwrite(f'{out}/{name}.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    f35 = f * math.hypot(36, 24) / math.hypot(W, H)  # 35 mm equivalent of this 4:3 / 3:2 frame (diagonal)
+    if exif:  # phones write the 35 mm equivalent as a whole number
+        b = open(f'{out}/{name}.jpg', 'rb').read(); open(f'{out}/{name}.jpg', 'wb').write(b[:2] + exif_app1(f35) + b[2:])
     from make_sheet import ROI
     rc=[[ROI[0],ROI[1]],[ROI[2],ROI[1]],[ROI[2],ROI[3]],[ROI[0],ROI[3]]]
     roi_px=[(lambda v:[v[0]/v[2],v[1]/v[2]])(Hs@np.array([x*PPM,y*PPM,1.0])) for x,y in rc]
-    return {'roi_px_full': roi_px, 'file': f'{name}.jpg', 'kind': kind, 'color': color, 'tilt': tilt, 'size': [W, H], 'sheet': sheet_name, 'gloss': gloss, 'shadow': shadow, 'polygon': poly.tolist(), 'seed': seed, 'height': height, 'fscale': fscale}
+    C = -Rm.T @ t  # camera centre in the centred sheet frame (z negative = above the paper)
+    return {'roi_px_full': roi_px, 'file': f'{name}.jpg', 'kind': kind, 'color': color, 'tilt': tilt, 'size': [W, H], 'sheet': sheet_name, 'gloss': gloss, 'shadow': shadow, 'polygon': poly.tolist(), 'seed': seed, 'height': height, 'fscale': fscale,
+            'f35': f35, 'exif': bool(exif), 'tag': bool(tag), 'camD': float(-C[2]), 'camN': [float(C[0] + SW / 2), float(C[1] + SH / 2)], 'tagPx': tag_px}
 
 def hard_set(sheet, out):
     rng = np.random.default_rng(7); cases = []
@@ -106,11 +128,18 @@ def hard_set(sheet, out):
     json.dump(cases, open(f'{out}/gt.json', 'w')); print(len(cases), 'hard cases ->', out)
 
 def tall_set(out):
+    """Prisms of known height. Every pose with EXIF (lens known); straight-down poses also without EXIF (lens unknown: the sheet cannot help),
+    and for the box and the cylinder with a height check tag on top instead. Each case has a flat twin (same seed: pose, placement, light and
+    shadow; zero height), whose trace separates the trace's own error from the height correction's."""
     cases = []; i = 0
     for kind, color in [('rect50x30', 'red'), ('Lshape', 'dark'), ('circle40', 'green')]:
-        for h in (0, 15, 25, 35):
-            for tilt, fs in [(0, 1.0), (15, 1.0), (30, 1.0), (15, 1.3)]:
-                cases.append(make_case(1200 + i, kind, color, float(tilt), height=float(h), fscale=fs, shadow=dict(dir=45, dist=2.0 + h * 0.15, blur=0.5, strength=0.35), name=f'tall{i:02d}_{kind}_h{h}_t{tilt}_f{fs}', out=out)); i += 1
+        for h in (15, 25, 35):
+            for tilt, fs in [(0, 1.0), (15, 1.0), (30, 1.0), (15, 1.3), (0, 1.3)]:
+                modes = ['exif'] + (['none'] if tilt == 0 else []) + (['tag'] if tilt == 0 and kind != 'Lshape' else [])
+                for mode in modes:
+                    sh = dict(dir=45, dist=2.0 + h * 0.15, blur=0.5, strength=0.35); name = f'tall{i:03d}_{kind}_h{h}_t{tilt}_f{fs}_{mode}'
+                    cases.append(make_case(1200 + i, kind, color, float(tilt), height=float(h), fscale=fs, exif=mode == 'exif', tag=mode == 'tag', shadow=sh, name=name, out=out))
+                    cases.append(dict(make_case(1200 + i, kind, color, float(tilt), height=0.001, fscale=fs, shadow=sh, name=name + '_flat', out=out), twinOf=name + '.jpg')); i += 1
     json.dump(cases, open(f'{out}/gt.json', 'w')); print(len(cases), 'tall cases ->', out)
 
 if __name__ == '__main__':

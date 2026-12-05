@@ -1,0 +1,96 @@
+case                                       h lens | flat trace  | raw trace     | Straight    | vs flat twin | Rounded     | D est/true  N err | lens
+tall000_rect50x30_h15_t0_f1.0_exif.jpg    15 exif | +0.66 +0.74 |   +3.39 +3.43 | +0.64 +0.53 | -0.02 -0.21  | +2.23 +2.71 |  336/ 341   0.1 | exif 29/29.4 
+tall001_rect50x30_h15_t0_f1.0_none.jpg    15 none | +0.84 +0.60 |   +3.62 +2.92 | +0.69 +0.57 | -0.15 -0.03  | +2.46 +2.21 |  301/ 341   0.1 | default 26/29.4 
+tall002_rect50x30_h15_t0_f1.0_tag.jpg     15  tag | +0.99 +0.67 |   +3.68 +4.73 | +0.98 +0.77 | -0.01 +0.09  | +2.55 +4.00 |  341/ 341   0.1 | tag 29/29.4 tag k=1.047 top=15.0
+tall003_rect50x30_h15_t15_f1.0_exif.jpg   15 exif | +0.72 +0.86 |   +5.95 +3.40 | +0.85 +0.90 | +0.13 +0.04  | +4.71 +2.66 |  327/ 331   2.4 | exif 29/29.4 
+tall004_rect50x30_h15_t30_f1.0_exif.jpg   15 exif | +1.19 +0.69 |   +4.14 +8.30 | +1.08 +0.94 | -0.11 +0.24  | +2.79 +7.35 |  293/ 296   3.9 | exif 29/29.4 
+tall005_rect50x30_h15_t15_f1.3_exif.jpg   15 exif | +1.22 +0.59 |   +2.63 +4.04 | +0.68 +1.17 | -0.54 +0.58  | +1.74 +3.46 |  428/ 430   1.5 | exif 38/38.2 
+tall006_rect50x30_h15_t0_f1.3_exif.jpg    15 exif | +0.70 +1.33 |   +4.29 +2.22 | +1.45 +1.16 | +0.74 -0.18  | +3.40 +1.69 |  441/ 443   0.1 | exif 38/38.2 
+tall007_rect50x30_h15_t0_f1.3_none.jpg    15 none | +0.65 +1.24 |   +2.46 +2.50 | +0.19 +0.14 | -0.46 -1.10  | +1.32 +1.80 |  301/ 443   0.2 | default 26/38.2 
+tall008_rect50x30_h15_t0_f1.3_tag.jpg     15  tag | +0.70 +0.66 |   +4.22 +3.09 | +0.77 +1.56 | +0.07 +0.91  | +3.35 +2.56 |  441/ 443   0.1 | tag 38/38.2 tag k=1.036 top=15.0
+tall009_rect50x30_h25_t0_f1.0_exif.jpg    25 exif | +0.77 +1.42 |   +6.23 +7.57 | +0.81 +0.89 | +0.03 -0.53  | +4.20 +6.21 |  336/ 341   0.1 | exif 29/29.4 
+tall010_rect50x30_h25_t0_f1.0_none.jpg    25 none | +0.63 +1.58 |   +4.58 +3.94 | +0.65 +0.92 | +0.01 -0.66  | +2.62 +2.72 |  301/ 341   0.1 | default 26/29.4 
+tall011_rect50x30_h25_t0_f1.0_tag.jpg     25  tag | +0.75 +0.64 |   +7.37 +6.21 | +1.03 +0.75 | +0.29 +0.11  | +5.38 +4.96 |  347/ 341   0.1 | tag 30/29.4 tag k=1.078 top=25.0
+tall012_rect50x30_h25_t15_f1.0_exif.jpg   25 exif | +0.61 +1.20 |  +6.80 +10.76 | +0.73 +0.85 | +0.12 -0.35  | +4.69 +9.24 |  326/ 330   2.4 | exif 29/29.4 
+tall013_rect50x30_h25_t30_f1.0_exif.jpg   25 exif | +0.66 +0.65 |  +5.76 +13.68 | +0.66 +1.05 | -0.00 +0.40  | +3.44 +11.85 |  291/ 294   3.8 | exif 29/29.4 
+tall014_rect50x30_h25_t15_f1.3_exif.jpg   25 exif | +0.64 +0.73 |  +11.15 +3.43 | +0.95 +0.82 | +0.32 +0.10  | +9.41 +2.48 |  427/ 429   1.5 | exif 38/38.2 
+tall015_rect50x30_h25_t0_f1.3_exif.jpg    25 exif | +0.80 +0.71 |   +3.67 +5.60 | +0.71 +0.79 | -0.09 +0.07  | +2.19 +4.62 |  441/ 443   0.1 | exif 38/38.2 
+tall016_rect50x30_h25_t0_f1.3_none.jpg    25 none | +0.72 +0.70 |   +5.42 +3.52 | -0.31 -0.18 | -1.03 -0.88  | +3.42 +2.32 |  301/ 443   0.1 | default 26/38.2 
+tall017_rect50x30_h25_t0_f1.3_tag.jpg     25  tag | +0.77 +0.72 |   +4.64 +2.66 | +0.80 +0.70 | +0.03 -0.02  | +3.15 +1.77 |  443/ 443   0.1 | tag 38/38.2 tag k=1.060 top=25.0
+tall018_rect50x30_h35_t0_f1.0_exif.jpg    35 exif | +1.17 +0.63 |   +6.87 +5.41 | +1.12 +0.71 | -0.05 +0.08  | +3.99 +3.62 |  336/ 341   0.1 | exif 29/29.4 
+tall019_rect50x30_h35_t0_f1.0_none.jpg    35 none | +0.84 +0.78 |   +6.60 +4.31 | +0.89 +0.85 | +0.05 +0.07  | +3.74 +2.58 |  301/ 341   0.1 | default 26/29.4 
+tall020_rect50x30_h35_t0_f1.0_tag.jpg     35  tag | +0.75 +0.72 |  +11.67 +4.96 | +1.18 +0.87 | +0.42 +0.14  | +8.65 +3.25 |  341/ 341   0.1 | tag 29/29.4 tag k=1.115 top=35.0
+tall021_rect50x30_h35_t15_f1.0_exif.jpg   35 exif | +1.43 +0.62 |  +13.20 +4.14 | +1.02 +0.56 | -0.42 -0.07  | +9.89 +2.35 |  324/ 328   2.4 | exif 29/29.4 
+tall022_rect50x30_h35_t30_f1.0_exif.jpg   35 exif | +0.83 +0.73 | +26.45 +19.23 | +2.09 +1.26 | +1.25 +0.53  | +21.96 +16.34 |  289/ 292   3.9 | exif 29/29.4 
+tall023_rect50x30_h35_t15_f1.3_exif.jpg   35 exif | +0.87 +0.69 |  +15.60 +8.40 | +1.15 +0.81 | +0.28 +0.12  | +12.99 +6.87 |  427/ 430   1.5 | exif 38/38.2   CLIPPED (warned)
+tall024_rect50x30_h35_t0_f1.3_exif.jpg    35 exif | +0.63 +0.80 |   +9.03 +3.52 | +0.78 +0.82 | +0.15 +0.02  | +6.75 +2.23 |  441/ 443   0.1 | exif 38/38.2 
+tall025_rect50x30_h35_t0_f1.3_none.jpg    35 none | +0.74 +0.71 |   +6.40 +3.58 | -0.97 +0.04 | -1.71 -0.67  | +3.55 +1.89 |  301/ 443   0.1 | default 26/38.2 
+tall026_rect50x30_h35_t0_f1.3_tag.jpg     35  tag | +0.76 +0.87 |   +6.65 +5.27 | +0.75 +0.72 | -0.01 -0.15  | +4.47 +3.92 |  444/ 443   0.1 | tag 38/38.2 tag k=1.086 top=35.0
+tall027_Lshape_h15_t0_f1.0_exif.jpg       15 exif | -0.51 -0.53 |   +2.19 +1.25 | -0.51 -0.54 | -0.01 -0.01  | +0.85 +0.36 |  336/ 341   0.1 | exif 29/29.4 
+tall028_Lshape_h15_t0_f1.0_none.jpg       15 none | -0.43 -0.69 |   +2.16 +2.79 | -0.53 -0.49 | -0.09 +0.20  | +0.82 +1.87 |  301/ 341   0.1 | default 26/29.4 
+tall029_Lshape_h15_t15_f1.0_exif.jpg      15 exif | -0.62 -0.62 |   +5.50 +3.87 | -0.33 -0.47 | +0.29 +0.15  | +4.04 +2.89 |  327/ 331   2.5 | exif 29/29.4 
+tall030_Lshape_h15_t30_f1.0_exif.jpg      15 exif | -0.58 -0.51 |  +10.14 +2.09 | -0.16 -0.53 | +0.42 -0.02  | +8.41 +1.06 |  296/ 298   3.9 | exif 29/29.4 
+tall031_Lshape_h15_t15_f1.3_exif.jpg      15 exif | -0.37 -0.34 |   +2.89 +1.68 | -0.16 -0.22 | +0.21 +0.11  | +1.82 +0.97 |  428/ 430   1.5 | exif 38/38.2 
+tall032_Lshape_h15_t0_f1.3_exif.jpg       15 exif | -0.58 -0.64 |   +1.49 +0.71 | -0.54 -0.63 | +0.04 +0.01  | +0.47 +0.04 |  441/ 443   0.1 | exif 38/38.2 
+tall033_Lshape_h15_t0_f1.3_none.jpg       15 none | -0.57 -0.55 |   +2.64 +0.78 | -1.38 -0.98 | -0.81 -0.43  | +1.29 -0.10 |  301/ 443   0.1 | default 26/38.2 
+tall034_Lshape_h25_t0_f1.0_exif.jpg       25 exif | -0.54 -0.53 |   +4.08 +6.64 | -0.55 -0.39 | -0.01 +0.14  | +1.77 +4.95 |  336/ 341   0.1 | exif 29/29.4 
+tall035_Lshape_h25_t0_f1.0_none.jpg       25 none | -0.51 -0.53 |   +4.28 +2.42 | -0.41 -0.64 | +0.10 -0.11  | +1.96 +0.89 |  301/ 341   0.1 | default 26/29.4 
+tall036_Lshape_h25_t15_f1.0_exif.jpg      25 exif | -0.47 -0.49 |  +6.82 +12.38 | -0.30 +0.89 | +0.17 +1.38  | +4.34 +10.43 |  326/ 330   2.4 | exif 29/29.4   CLIPPED (warned)
+tall037_Lshape_h25_t30_f1.0_exif.jpg      25 exif | -0.50 -0.40 |  +4.90 +18.40 | -0.46 +0.20 | +0.04 +0.60  | +2.22 +15.99 |  294/ 297   3.9 | exif 29/29.4 
+tall038_Lshape_h25_t15_f1.3_exif.jpg      25 exif | -0.57 -0.52 |   +4.57 +3.66 | -0.36 -0.36 | +0.20 +0.16  | +2.73 +2.41 |  426/ 428   1.5 | exif 38/38.2 
+tall039_Lshape_h25_t0_f1.3_exif.jpg       25 exif | -0.58 -0.51 |   +2.92 +1.87 | -0.55 -0.44 | +0.03 +0.07  | +1.18 +0.71 |  441/ 443   0.1 | exif 38/38.2 
+tall040_Lshape_h25_t0_f1.3_none.jpg       25 none | -0.61 -0.52 |   +4.32 +1.79 | -1.89 -1.23 | -1.28 -0.70  | +2.00 +0.28 |  301/ 443   0.1 | default 26/38.2 
+tall041_Lshape_h35_t0_f1.0_exif.jpg       35 exif | -0.53 -0.57 |   +9.85 +4.48 | -0.33 -0.59 | +0.20 -0.02  | +6.32 +2.23 |  336/ 341   0.1 | exif 29/29.4   CLIPPED (warned)
+tall042_Lshape_h35_t0_f1.0_none.jpg       35 none | -0.54 -0.62 |   +9.03 +4.48 | -0.47 -0.39 | +0.08 +0.23  | +5.55 +2.24 |  301/ 341   0.1 | default 26/29.4 
+tall043_Lshape_h35_t15_f1.0_exif.jpg      35 exif | -0.50 -0.51 | +11.34 +10.67 | +0.01 -0.20 | +0.51 +0.31  | +7.62 +8.03 |  326/ 330   2.4 | exif 29/29.4 
+tall044_Lshape_h35_t30_f1.0_exif.jpg      35 exif | -0.61 -0.56 | +19.31 +21.04 | +0.20 +0.24 | +0.81 +0.79  | +14.71 +17.50 |  293/ 296   3.9 | exif 29/29.4 
+tall045_Lshape_h35_t15_f1.3_exif.jpg      35 exif | -0.71 -0.74 | +11.99 +12.93 | -0.24 -0.12 | +0.47 +0.62  | +9.12 +10.82 |  426/ 428   1.5 | exif 38/38.2   CLIPPED (warned)
+tall046_Lshape_h35_t0_f1.3_exif.jpg       35 exif | -0.66 -0.61 |   +4.48 +2.87 | -0.49 -0.44 | +0.17 +0.18  | +2.00 +1.22 |  441/ 443   0.1 | exif 38/38.2 
+tall047_Lshape_h35_t0_f1.3_none.jpg       35 none | -0.32 -0.49 |   +4.55 +4.37 | -1.96 -1.66 | -1.65 -1.18  | +1.30 +2.13 |  301/ 443   0.1 | default 26/38.2 
+tall048_circle40_h15_t0_f1.0_exif.jpg     15 exif | -0.24 -0.26 |   +3.51 +1.99 | +0.02 -0.40 | +0.26 -0.14  | +2.56 +1.08 |  336/ 341   0.1 | exif 29/29.4 
+tall049_circle40_h15_t0_f1.0_none.jpg     15 none | -0.14 -0.17 |   +1.76 +1.74 | +0.02 -0.14 | +0.16 +0.04  | +0.85 +0.84 |  301/ 341   0.1 | default 26/29.4 
+tall050_circle40_h15_t0_f1.0_tag.jpg      15  tag | -0.24 -0.25 |   +5.25 +1.66 | +0.01 -0.36 | +0.25 -0.11  | +4.29 +0.78 |  340/ 341   0.1 | tag 29/29.4 tag k=1.047 top=15.0
+tall051_circle40_h15_t15_f1.0_exif.jpg    15 exif | -0.15 -0.16 |   +5.30 +2.01 | -0.19 -0.27 | -0.05 -0.10  | +4.29 +1.07 |  327/ 331   2.5 | exif 29/29.4 
+tall052_circle40_h15_t30_f1.0_exif.jpg    15 exif | -0.13 -0.20 |   +8.76 +2.18 | -0.08 -0.17 | +0.06 +0.03  | +7.54 +1.12 |  291/ 293   3.8 | exif 29/29.4 
+tall053_circle40_h15_t15_f1.3_exif.jpg    15 exif | -0.15 -0.16 |   +6.27 +1.49 | -0.23 -0.24 | -0.08 -0.07  | +5.48 +0.78 |  426/ 429   1.5 | exif 38/38.2 
+tall054_circle40_h15_t0_f1.3_exif.jpg     15 exif | -0.05 -0.15 |   +2.95 +1.33 | -0.07 -0.35 | -0.02 -0.20  | +2.24 +0.64 |  441/ 443   0.1 | exif 38/38.2 
+tall055_circle40_h15_t0_f1.3_none.jpg     15 none | -0.14 -0.16 |   +2.53 +1.38 | -0.60 -0.86 | -0.46 -0.70  | +1.61 +0.49 |  301/ 443   0.1 | default 26/38.2 
+tall056_circle40_h15_t0_f1.3_tag.jpg      15  tag | -0.13 -0.18 |   +2.97 +1.32 | +0.06 +0.01 | +0.19 +0.19  | +2.30 +0.67 |  449/ 443   0.1 | tag 39/38.2 tag k=1.035 top=15.0
+tall057_circle40_h25_t0_f1.0_exif.jpg     25 exif | -0.16 -0.24 |   +6.05 +3.11 | +0.02 -0.22 | +0.18 +0.02  | +4.39 +1.55 |  336/ 341   0.1 | exif 29/29.4 
+tall058_circle40_h25_t0_f1.0_none.jpg     25 none | -0.07 -0.18 |   +3.99 +3.08 | -0.12 -0.15 | -0.05 +0.03  | +2.40 +1.53 |  301/ 341   0.1 | default 26/29.4 
+tall059_circle40_h25_t0_f1.0_tag.jpg      25  tag | -0.17 -0.21 |   +3.69 +3.38 | +0.00 -0.02 | +0.18 +0.19  | +2.14 +1.85 |  344/ 341   0.1 | tag 30/29.4 tag k=1.079 top=25.0
+tall060_circle40_h25_t15_f1.0_exif.jpg    25 exif | -0.20 -0.22 |  +11.72 +3.17 | -0.05 -0.12 | +0.14 +0.09  | +9.79 +1.56 |  325/ 329   2.4 | exif 29/29.4 
+tall061_circle40_h25_t30_f1.0_exif.jpg    25 exif | -0.08 -0.19 |  +14.83 +3.66 | +0.25 -0.16 | +0.33 +0.03  | +12.56 +1.85 |  293/ 295   3.9 | exif 29/29.4 
+tall062_circle40_h25_t15_f1.3_exif.jpg    25 exif | -0.08 -0.18 |   +6.65 +2.54 | +0.07 -0.18 | +0.16 -0.00  | +5.32 +1.32 |  425/ 428   1.5 | exif 38/38.2 
+tall063_circle40_h25_t0_f1.3_exif.jpg     25 exif | -0.09 -0.20 |   +2.22 +2.17 | -0.11 -0.15 | -0.01 +0.05  | +1.05 +1.01 |  441/ 443   0.1 | exif 38/38.2 
+tall064_circle40_h25_t0_f1.3_none.jpg     25 none | -0.04 -0.12 |   +4.66 +2.41 | -1.20 -1.55 | -1.16 -1.44  | +3.05 +0.88 |  301/ 443   0.1 | default 26/38.2 
+tall065_circle40_h25_t0_f1.3_tag.jpg      25  tag | -0.13 -0.15 |   +2.18 +2.08 | -0.03 -0.12 | +0.10 +0.03  | +1.08 +0.98 |  445/ 443   0.1 | tag 38/38.2 tag k=1.060 top=25.0
+tall066_circle40_h35_t0_f1.0_exif.jpg     35 exif | -0.21 -0.22 |  +11.30 +4.58 | -0.16 -0.31 | +0.05 -0.09  | +8.71 +2.33 |  336/ 341   0.1 | exif 29/29.4 
+tall067_circle40_h35_t0_f1.0_none.jpg     35 none | -0.12 -0.12 |  +11.01 +4.59 | -0.00 -0.20 | +0.11 -0.08  | +8.44 +2.34 |  301/ 341   0.1 | default 26/29.4 
+tall068_circle40_h35_t0_f1.0_tag.jpg      35  tag | -0.13 -0.17 |   +6.87 +4.40 | -0.11 -0.12 | +0.02 +0.05  | +4.53 +2.18 |  344/ 341   0.1 | tag 30/29.4 tag k=1.114 top=35.0
+tall069_circle40_h35_t15_f1.0_exif.jpg    35 exif | -0.04 -0.12 |  +20.30 +4.92 | +0.04 -1.71 | +0.08 -1.59  | +17.14 +2.56 |  324/ 328   2.4 | exif 29/29.4   CLIPPED (warned)
+tall070_circle40_h35_t30_f1.0_exif.jpg    35 exif | -0.14 -0.17 |  +28.47 +5.65 | +0.22 -2.86 | +0.36 -2.69  | +24.45 +2.96 |  289/ 292   3.9 | exif 29/29.4   CLIPPED (warned)
+tall071_circle40_h35_t15_f1.3_exif.jpg    35 exif | -0.10 -0.17 |  +13.83 +3.55 | +0.16 -0.09 | +0.26 +0.08  | +11.69 +1.81 |  426/ 429   1.5 | exif 38/38.2 
+tall072_circle40_h35_t0_f1.3_exif.jpg     35 exif | -0.07 -0.15 |   +9.28 +3.51 | -0.23 -0.28 | -0.16 -0.13  | +7.38 +1.83 |  441/ 443   0.1 | exif 38/38.2 
+tall073_circle40_h35_t0_f1.3_none.jpg     35 none | -0.12 -0.18 |   +6.23 +3.48 | -1.65 -1.78 | -1.53 -1.61  | +3.90 +1.28 |  301/ 443   0.1 | default 26/38.2 
+tall074_circle40_h35_t0_f1.3_tag.jpg      35  tag | -0.13 -0.15 |   +3.29 +3.10 | -0.05 -0.22 | +0.08 -0.07  | +1.62 +1.44 |  443/ 443   0.1 | tag 38/38.2 tag k=1.086 top=35.0
+
+75 tall cases, 6 clipped by the edge of the measured area (the app warns; excluded below).
+Errors in mm, mean over both sides (max |error|). "vs twin" = corrected footprint minus the trace of the same object lying flat in the same photo setup.
+lens from EXIF                         h=15 n=15  raw +3.65 (10.14)  Straight +0.11 (1.45)  vs twin +0.05 (0.74)  Rounded vs twin min +0.35  D err  1.0%
+lens from EXIF                         h=25 n=14  raw +6.35 (18.40)  Straight +0.17 (1.05)  vs twin +0.08 (0.60)  Rounded vs twin min +1.15  D err  0.9%
+lens from EXIF                         h=35 n=10  raw +10.18 (26.45)  Straight +0.34 (2.09)  vs twin +0.21 (1.25)  Rounded vs twin min +1.43  D err  1.0%
+no EXIF, height tag                    h=15 n= 4  raw +3.37 ( 5.25)  Straight +0.47 (1.56)  vs twin +0.20 (0.91)  Rounded vs twin min +0.86  D err  0.6%
+no EXIF, height tag                    h=25 n= 4  raw +4.03 ( 7.37)  Straight +0.39 (1.03)  vs twin +0.11 (0.29)  Rounded vs twin min +1.05  D err  0.8%
+no EXIF, height tag                    h=35 n= 4  raw +5.77 (11.67)  Straight +0.38 (1.18)  vs twin +0.06 (0.42)  Rounded vs twin min +1.59  D err  0.3%
+no EXIF, straight down (lens assumed)  h=15 n= 6  raw +2.27 ( 3.62)  Straight -0.28 (1.38)  vs twin -0.32 (1.10)  Rounded vs twin min +0.45  D err 21.8%
+no EXIF, straight down (lens assumed)  h=25 n= 6  raw +3.70 ( 5.42)  Straight -0.51 (1.89)  vs twin -0.60 (1.44)  Rounded vs twin min +0.80  D err 21.8%
+no EXIF, straight down (lens assumed)  h=35 n= 6  raw +5.72 (11.01)  Straight -0.61 (1.96)  vs twin -0.66 (1.71)  Rounded vs twin min +1.18  D err 21.8%
+
+Lens known (EXIF or tag): Straight vs flat twin within 0.5 mm on every side: 43/51; mean +0.11 mm, max |error| 1.25 mm
+Lens known: Straight vs truth: mean +0.24 mm, max |error| 2.09 mm (the flat twins themselves: mean +0.13, max 1.43)
+Lens unknown: Straight vs flat twin: mean -0.52 mm, min -1.71 mm, max +0.23 mm
+  true lens 29 mm (26 mm assumed): Straight vs twin mean -0.00, min -0.66; Rounded vs twin min +0.99 (n=9)
+  true lens 38 mm (26 mm assumed): Straight vs twin mean -1.04, min -1.71; Rounded vs twin min +0.45 (n=9)
+Rounded never smaller than the flat twin by more than 0.3 mm: 69/69
+Raw trace vs flat twin (what height adds): mean +5.22 mm, max 25.62 mm

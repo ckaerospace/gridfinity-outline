@@ -68,7 +68,8 @@ for (const zm of [4, 8]) {
   await page.evaluate((zm) => { const c = document.querySelector('#rCv'), q = __gfDebug.seg, o = __gfDebug.last.outline, v = o[Math.floor(o.length / 3)], k = c.clientWidth / __gfZoom.rectW(); __gfZoom.zoomAt((v[0] - q.x0) * q.s * k, (v[1] - q.y0) * q.s * k, zm); c.scrollIntoView({ block: 'center' }); }, zm); await sleep(150);
   await page.evaluate(() => document.querySelector('#rCv').scrollIntoView({ block: 'start' })); await page.screenshot({ path: `screenshots/zoom-${zm}x-review.png` });
   const lm = await page.evaluate(() => { const c = document.querySelector('#rCv'), ctx = c.getContext('2d'), d = ctx.getImageData(0, 0, c.width, c.height).data, bb = c.getBoundingClientRect(), dpr = devicePixelRatio;
-    const pts = []; for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) { const i = 4 * (y * c.width + x); if (d[i] > 100 && d[i] < 150 && d[i + 1] > 165 && d[i + 1] < 195 && d[i + 2] > 240) pts.push([x, y]); }
+    const hex = getComputedStyle(document.documentElement).getPropertyValue('--ac').trim().replace('#', ''), ac = [0, 2, 4].map((k) => parseInt(hex.slice(k, k + 2), 16)); // outline stroke = accent colour
+    const pts = []; for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) { const i = 4 * (y * c.width + x); if (Math.abs(d[i] - ac[0]) < 25 && Math.abs(d[i + 1] - ac[1]) < 25 && Math.abs(d[i + 2] - ac[2]) < 25) pts.push([x, y]); }
     if (!pts.length) return null; const p = pts[Math.floor(pts.length / 2)]; return { cx: bb.x + p[0] / dpr, cy: bb.y + p[1] / dpr, n: pts.length }; });
   if (!lm) { ok('outline visible at ' + zm + 'x', false); continue; }
   const pre = await page.evaluate(() => ({ o: __gfDebug.last.outline, s: __gfDebug.seg.s, x0: __gfDebug.seg.x0, y0: __gfDebug.seg.y0 }));

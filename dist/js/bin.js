@@ -51,9 +51,11 @@ export function polyIntersect(A, B) {
   return best ? best.map((q) => [q[0], q[1]]) : [];
 }
 
+// Pocket depth follows a known object height: two thirds of it, so the rest stands proud to grab.
+export const depthFor = (height) => Math.max(2, Math.round(height * 4 / 3) / 2);
 export function effective(project, o) {
   const d = project.defaults;
-  return { margin: o.margin ?? d.margin, notch: o.notch ?? d.notch, depth: o.depth ?? d.depth };
+  return { margin: o.margin ?? d.margin, notch: o.notch ?? d.notch, depth: o.depth ?? (o.height > 0 ? depthFor(o.height) : d.depth) };
 }
 function localPocket(o, margin) {
   let x = cs(o.outline);
@@ -128,6 +130,17 @@ export function buildBin(project, an, info) {
     if (info) { info.solidVol = solidV; info.redVol = bin.volume(); info.pct = solidV > 0 ? 100 * (1 - info.redVol / solidV) : 0; info.params = saveParams(project); }
   }
   return bin;
+}
+
+// Fit test: a thin frame around each pocket as it is cut at the top of the bin (outline + margin), laid out as in the bin.
+// Prints in minutes; drop the real object in to check the fit before printing the whole bin.
+export const FIT = { band: 2.4, h: 1.2 };
+export function buildFitTest(project, an) {
+  an = an || analyze(project);
+  const flip = (xs) => xs.mirror([0, 1]).translate([0, an.D]), rings = [];
+  for (const it of an._items) { const p = flip(it.pk); rings.push(p.offset(FIT.band, 'Round', 2, 24).subtract(p)); }
+  let u = rings[0]; for (let i = 1; i < rings.length; i++) u = u.add(rings[i]);
+  return u.extrude(FIT.h);
 }
 
 // ---- optional: Save material (sealed hexagonal voids). Off by default; with it off nothing here runs. ----

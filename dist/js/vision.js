@@ -39,6 +39,37 @@ function isect(a, b) {
   const rx = b.p[0] - a.p[0], ry = b.p[1] - a.p[1], t = (rx * -b.d[1] + ry * b.d[0]) / det;
   return [a.p[0] + a.d[0] * t, a.p[1] + a.d[1] * t];
 }
+// Sub-pixel marker corners. A thresholded contour runs inside a blurred edge (about 1 px on a phone photo): harmless for the sheet, whose
+// markers are far apart, but 2 percent of a 16 mm height tag. Each side's edge is put where the intensity is halfway between the black ring
+// and the white margin (unbiased for a symmetric blur), at points along the side; lines through them meet at the corners. -> 4 points or null
+function refineQuad(gray, q) {
+  const W = gray.cols, H = gray.rows, d = gray.data;
+  const at = (x, y) => { const x0 = Math.floor(x), y0 = Math.floor(y); if (x0 < 0 || y0 < 0 || x0 >= W - 1 || y0 >= H - 1) return NaN;
+    const fx = x - x0, fy = y - y0, i = y0 * W + x0; return (d[i] * (1 - fx) + d[i + 1] * fx) * (1 - fy) + (d[i + W] * (1 - fx) + d[i + W + 1] * fx) * fy; };
+  const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4, lines = [];
+  for (let k = 0; k < 4; k++) {
+    const a = q[k], b = q[(k + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len; if (((a[0] + b[0]) / 2 - cx) * nx + ((a[1] + b[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; }
+    const R = Math.max(2.5, Math.min(6, len / 12)), m = Math.max(8, Math.round(len / 3)), pts = []; // R stays inside the ring (len / 5 wide) and the margin
+    for (let i = 0; i <= m; i++) {
+      const t = 0.15 + 0.7 * i / m, ox = a[0] + (b[0] - a[0]) * t, oy = a[1] + (b[1] - a[1]) * t, pr = [];
+      for (let s = -R; s <= R + 1e-9; s += 0.25) pr.push(at(ox + nx * s, oy + ny * s));
+      if (pr.some(isNaN)) continue;
+      const n = pr.length, lo = (pr[0] + pr[1] + pr[2]) / 3, hi = (pr[n - 1] + pr[n - 2] + pr[n - 3]) / 3, mid = (lo + hi) / 2;
+      if (hi - lo < 25) continue;
+      let best = null;
+      for (let j = 1; j < n; j++) if (pr[j - 1] < mid && pr[j] >= mid) { const s = -R + 0.25 * (j - 1 + (mid - pr[j - 1]) / (pr[j] - pr[j - 1])); if (best === null || Math.abs(s) < Math.abs(best)) best = s; }
+      if (best !== null) pts.push([ox + nx * best, oy + ny * best]);
+    }
+    if (pts.length < 5) return null;
+    let L = fitLine(pts);
+    const res = pts.map((p) => Math.abs((p[0] - L.p[0]) * L.d[1] - (p[1] - L.p[1]) * L.d[0])), med = [...res].sort((x, y) => x - y)[res.length >> 1];
+    const keep = pts.filter((_, i) => res[i] <= Math.max(0.3, 3 * med)); if (keep.length >= 5) L = fitLine(keep);
+    lines.push(L);
+  }
+  const r = [0, 1, 2, 3].map((k) => isect(lines[(k + 3) % 4], lines[k]));
+  return r.every((p, k) => p && Math.hypot(p[0] - q[k][0], p[1] - q[k][1]) < 2.5) ? r : null;
+}
 
 export function detectSheet(cv, imageData) {
   const w = imageData.width, h = imageData.height, long = Math.max(w, h);
@@ -103,7 +134,7 @@ export function detectSheet(cv, imageData) {
     if (!hit) continue;
     const prev = markers.find((m) => m.id === hit.id);
     if (prev) { if (prev.area >= f.area) continue; markers.splice(markers.indexOf(prev), 1); }
-    markers.push({ id: hit.id, c0: hit.c0, q: f.q, area: f.area });
+    markers.push({ id: hit.id, c0: hit.c0, q: refineQuad(gray, f.q) || f.q, area: f.area });
   }
   patch.delete(); rgba.delete(); gray.delete(); bin.delete(); contours.delete(); hier.delete();
   const tagM = markers.find((m) => m.id === TAG.id), sheetM = markers.filter((m) => m.id !== TAG.id);

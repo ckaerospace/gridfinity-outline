@@ -6,7 +6,7 @@ fs.mkdirSync(D, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true, colorScheme: SCHEME, serviceWorkers: 'block' });
 const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-const shot = (n) => page.screenshot({ path: `${D}/${n}.png` });
+const shot = (n) => page.screenshot({ path: `${D}/${n}.png`, animations: 'disabled' });
 let fails = 0; const check = (name, ok, extra = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); if (!ok) fails++; };
 const ev = (f, a) => page.evaluate(f, a);
 await page.goto(URL); await ev(() => { localStorage.clear(); indexedDB.deleteDatabase('gf-outline'); }); await page.reload(); await page.waitForFunction(() => window.__gfReady);

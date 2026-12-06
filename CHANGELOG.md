@@ -1,3 +1,13 @@
+# v10: height correction, height check tag, redesign (sw cache v10)
+- Height correction per object (off until a height is entered; height and shape saved with the project, editable later in the object panel): camera height and foot point from the homography and a focal length taken from, in order, the Lens field, EXIF FocalLengthIn35mmFilm, the sheet's perspective (tilted photos) or an assumed 26 mm x the zoom picked. Rounded (default, half height) or Straight (intersection over all heights, exact for prisms). The camera is taken one standard deviation high so uncertainty means less correction. Replaces the old Object height slider (focal length guessed, about 30 percent). Pure functions in `dist/js/camera.js`, unit tests `npm test`, math in `docs/height-correction.md`.
+- Height check tag (page 2 of the sheet): a 16 mm tag on top of the object gives its magnification, lens-independent: camera height when the lens is unknown, the top's height as a cross-check when it is known.
+- Rendered tests through the app, each tall case with a flat twin: with the lens known the corrected footprint is within 0.5 mm of the flat trace on every side in 43 of 51 cases (median 0.11 mm, worst 1.25 mm, too large rather than too small); Rounded never smaller in 69 of 69. Test: `tools/synth.py tall`, `tests/run_tall.mjs`, `tests/tall_metrics.py`, `tests/height_ui.mjs`.
+- Marker corners refined to sub-pixel accuracy: homography residual on real photos 0.84 to 1.24 px before, 0.66 to 1.04 px after; synthetic set mean IoU 0.963 to 0.965, mean size error 0.30 to 0.28 mm.
+- Fit test STL (Export): a 1.2 mm frame of every pocket as laid out, to check the fit before printing the bin.
+- Pocket depth defaults to two thirds of the object's height when one is entered.
+- Uncertain outline segments (low contrast or soft edge across the outline) are drawn dashed.
+- Redesign: monochrome with one accent, Inter Variable (SIL OFL, self-hosted), hairlines, numbered steps, detection strip (marks, camera height, tilt, lens source), photo guidance, settings behind disclosures, larger touch targets, dark and light. Same flow and features. Screenshots: `tests/shots.mjs`.
+
 # v9: stacking lip, magnets, measure, projects, UX overhaul (sw cache v9)
 - Optional standard stacking lip (pockets keep 2.6 mm to the outside, Auto arrange respects it) and optional 6 x 2 mm magnet holes (6.5 x 2.4 mm, 4 per cell). Pocket floor stays >= 0.8 mm above feet and magnets. Test: tests/lip_magnet_test.mjs (all combos watertight, checked with trimesh).
 - Measure: tap two points on the straightened photo to get a distance in mm.

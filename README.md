@@ -10,13 +10,13 @@ pocket per object. Nothing leaves the device. No backend, no CDN, no paid servic
 Service workers need HTTPS or localhost. After the first load the whole app (OpenCV.js, manifold WASM, three.js) works offline.
 
 ## Workflow
-1. Print `dist/sheet.pdf` (or open `sheet.html`) at 100% on A4. Check the 100 mm scale bar.
-2. Add object: Take photo / Photo library. Photo is downscaled to 2000 px long side in the browser.
-3. Review: **zoom up to 8x** (pinch, two-finger drag to pan, double-tap, mouse wheel, + / - / Fit buttons; when zoomed a one-finger drag pans, a short tap selects), tolerance slider + number, Select / Add area / Remove area taps, Auto. Warnings for steep angle, tall objects, loose calibration, object touching the area edge.
+1. Print `dist/sheet.pdf` (or open `sheet.html`) at 100% on A4. Check the 100 mm scale bar. Page 2 (optional) has height check tags.
+2. Add object: Take photo / Photo library. Photo is downscaled to 2000 px long side in the browser. The photo step shows how to shoot (high, zoomed in, soft light).
+3. Review: a strip shows what the app found (corner marks, camera height, tilt, lens and where its focal length came from). **Zoom up to 8x** (pinch, two-finger drag to pan, double-tap, mouse wheel, + / - / Fit buttons; when zoomed a one-finger drag pans, a short tap selects), Select / Smart / Measure, tolerance and shadow settings under Outline settings. For a tall object enter its **height** and pick Rounded or Straight (see [Height correction](#height-correction)). Edges the photo does not prove (little contrast, soft) are drawn dashed. Warnings for steep angle, loose calibration, a low camera, object touching the area edge.
 4. Plan view: drag pockets, rotate with the handle (or slider / Rotate 90), add a notch (Add notch, then tap the pocket edge; drag the dot to move). Overlaps are auto-nudged; red means overlap or outside the bin.
-5. Per object sliders (each with a typeable number): depth (default 20 mm), margin (default 2 mm), notch size (default 16 mm), rotation. Defaults live under Bin. An object value overrides the default until you press Reset.
+5. Per object sliders (each with a typeable number): depth (default 20 mm, or two thirds of the object's height when one was entered, at least 2 mm), margin (default 2 mm), notch size (default 16 mm), rotation; object height and shape under More. Defaults live under Bin. An object value overrides the default until you press Reset.
 6. 3D tab: orbitable view of the exact mesh that is exported, each pocket labelled with its depth.
-7. Export: bin STL (binary), layout SVG/DXF, selected object SVG/DXF (all mm). SVG/DXF layers: outline (traced), POCKET (with margin), NOTCH circles, BIN.
+7. Export: bin STL (binary), **fit test** STL (a 1.2 mm tall frame of every pocket, 2.4 mm wide, laid out as in the bin: print it in minutes and drop the objects in before printing the bin), layout SVG/DXF, selected object SVG/DXF (all mm). SVG/DXF layers: outline (traced), POCKET (with margin), NOTCH circles, BIN.
 
 If the markers cannot be found the app offers **manual calibration**: tap four corners of a rectangle of known size (cutting mat, graph paper), enter its width in mm and optionally its height (blank = estimated from perspective, about 1 percent accurate).
 
@@ -31,9 +31,10 @@ Replaces part of the solid block by sealed hexagonal voids to save filament. Eve
 ## Calibration sheet (exact geometry, `tools/make_sheet.py`, `dist/js/sheetdef.js`)
 A4 portrait 210 x 297 mm, origin top-left, x right, y down.
 - 4 markers, each 20 x 20 mm, top-left corners at (10,10) id0, (180,10) id1, (10,267) id2, (180,267) id3. They sit 10 mm inside the page edge, so a printer margin of up to about 5 mm is safe.
-- Marker = 5 x 5 grid of 4 mm cells. The outer ring of 16 cells is black. The inner 3 x 3 cells hold a 9-bit code (1 = black, bit index = 3*row + col): ids 0..3 = 7, 27, 28, 45. All 16 rotations of the four codes are distinct with Hamming distance >= 3, so each marker gives its id and orientation (ArUco-like). All 16 outer corners are used for the homography (>= 3 markers needed, 12 corners).
+- Marker = 5 x 5 grid of 4 mm cells. The outer ring of 16 cells is black. The inner 3 x 3 cells hold a 9-bit code (1 = black, bit index = 3*row + col): ids 0..3 = 7, 27, 28, 45. All 16 rotations of the four codes are distinct with Hamming distance >= 3, so each marker gives its id and orientation (ArUco-like). All 16 outer corners are used for the homography (>= 3 markers needed, 12 corners), each refined to sub-pixel accuracy: edge points where the intensity is halfway between the black ring and the white margin, a line fitted through them per side, corners at the intersections (`refineQuad`).
 - Object area x 10..200, y 36..261 mm is printed in a **mid-tone blue-teal (RGB 150,192,210)** (sheet v2) so white, cream and light-grey objects contrast with it; the margins and markers stay white. Grid: 10 mm lines (RGB 128,172,192, 0.2 mm) and 50 mm lines (RGB 100,146,168, 0.35 mm). Thin lines are suppressed by morphological closing. Marker geometry is unchanged, so **a sheet printed with the old white design (v1) still calibrates identically**; only pale-object segmentation is weaker on it. Uses more ink; any plain colour printer works. A 100 mm scale bar is at y = 283 mm.
 - Output of rectification: top-down image of that 190 x 225 mm area at 4 px/mm.
+- Page 2: twelve **height check tags** (id 4, code 78: 16 mm marker on a 22 mm white square, cut out along the dashed line). One laid flat on top of a tall object measures how much it is magnified at that height; see [Height correction](#height-correction). The sheet's own four markers ignore it.
 
 ## Segmentation and outline
 Closing (7x7) removes the thin grid lines. The paper (illumination) field is estimated at low resolution in **log-RGB** with iteratively re-weighted averaging that excludes objects and shadows. Per pixel d = log(pixel) - log(paper): its mean m is a lightness change (m < 0 darker), the rest C is a chromaticity change. A cast shadow is darker with a colour shift roughly proportional to its depth, a pale or white object is about as bright as the paper but has a different colour. So the distance is
@@ -64,22 +65,50 @@ Height = number of 7 mm units: the deepest pocket + floor (default 2 mm, but nev
 
 ## Size, height and smoothing
 - The review screen reports the **minimum-area rectangle** (long x short side) of the outline. The axis-aligned box is shown separately; a rotated object has a much bigger axis-aligned box.
-- **Object height** (default 0 = off): tall objects look bigger from above because their top edge is closer to the camera. The app estimates the camera from the sheet homography (focal length guessed as 0.78 x long side, so the camera height is only good to about 30 percent) and, if you enter a height, shrinks the outline toward the point under the camera by (z-h)/z and clips it to the silhouette. The corrected outline is drawn dashed orange. Best practice: shoot from far away and zoom in, camera above the object centre.
 - **Smoothing** slider (0-100, default 40): Gaussian smoothing along the outline (sigma 0.04 mm per unit), corners (turning above 25 degrees) are pinned so straight edges and corners stay.
+
+## Height correction
+Tall objects trace larger than they are: the homography is exact for the paper, and anything above it is seen magnified about the point
+below the camera, by D / (D - z) at height z for a camera D above the sheet. Per object, off until a height is entered:
+
+- the camera's position (height D, foot point N) comes from the homography and the focal length: typed in (Lens, under the height), EXIF
+  `FocalLengthIn35mmFilm`, measured from the sheet's perspective on a tilted photo, or assumed (26 mm main camera x the zoom you pick);
+- **Rounded** (default) corrects at half the height, never too much for any shape; **Straight** (vertical sides) intersects the
+  corrections for every height from 0 to h, the exact footprint of a prism;
+- the camera is taken one standard deviation higher than estimated, so an uncertain camera corrects less, not more;
+- a **height check tag** on top of the object measures its magnification directly: it fixes the camera height when the lens is unknown
+  (stripped EXIF, straight-down photo), and otherwise reports the top's height for comparison with the one entered;
+- the review shows the footprint, how much smaller than the trace it is, the camera height and the point below it, and warns when the
+  camera is lower than 4 x the object's height.
+
+Rendered tests with a known camera: with the lens known (EXIF or tag) the corrected footprint is within 0.5 mm of the flat object's trace
+on every side in 43 of 51 cases (median 0.11 mm, worst 1.25 mm, on the safe side), where height had added 5 mm on average and up to
+26 mm. Math, sources of error and all numbers: [docs/height-correction.md](docs/height-correction.md).
+
+## Design (v10)
+Monochrome with one accent (orange, used for the active step, the corrected outline and state), Inter Variable (SIL OFL 1.1, self-hosted
+in `dist/fonts`, latin subset), hairline dividers, numbered steps and lists, dark and light following the system, touch targets at least 40 to 48 px,
+short transitions (off with reduced motion). Fewer choices at once: tolerance, shadow and smoothing sit under Outline settings, the lens
+under the height card, bin options in the Bin sheet.
 
 ## Smart select (optional, AI)
 Review screen button **Smart select** (tap the object) and **Smart: exclude** (tap a wrongly included shadow). Uses MobileSAM (ONNX export by Acly, MIT; MobileSAM and SAM are Apache-2.0) with onnxruntime-web 1.30 (MIT, WASM backend, single thread) on the straightened image; everything runs on the device. Files are self-hosted: `dist/vendor/models/mobile_sam_image_encoder.onnx` (28 MB) and `sam_mask_decoder_multi.onnx` (16.5 MB), `dist/vendor/ort/` (14 MB wasm + loader). Total about 60 MB, **downloaded only when Smart select is first used**, then cached by the service worker (cache `gf-smart-v2`). The mask replaces the classic threshold mask and then goes through the same cleanup, Smoothing and Object height steps. A single tap is ambiguous (part, whole object, group): of the candidate masks the app takes the largest plausible one; further taps use the model's multi-point mask. **Auto** returns to the classic method (the default). Timing in headless desktop Chromium: about 5 s to analyse the image, 0.3 s per tap; phones are untested and probably slower. Smart select is untested on a real phone.
 To refresh the vendored runtime: `npm i onnxruntime-web` and copy `ort.wasm.min.mjs`, `ort-wasm-simd-threaded.mjs`, `ort-wasm-simd-threaded.wasm` from `node_modules/onnxruntime-web/dist` to `dist/vendor/ort/`.
 
 ## Limits
-- Outline is the silhouette as seen by the camera: exact only for flat objects; tall objects at an angle trace oversize (the app warns with `depth x tan(tilt)`; shoot from above).
+- Outline is the silhouette as seen by the camera: tall objects trace oversize unless their height is entered; undercuts, overhangs and transparent parts are not seen. One height per object.
+- Height correction with an unknown lens (no EXIF, straight-down photo, no tag) relies on the zoom you pick; Straight over-corrects a zoomed photo by about 1 mm if you leave it at 1x. Not yet checked on real photos of objects with measured height.
 - White objects on the old white (v1) sheet, objects whose colour equals the paper, and a dark neutral object whose darkness equals a deep shadow can still fail (use Add area / Remove area, tolerance and Remove shadow). Shiny or transparent objects segment less well.
 - The shadow model (chroma ~ 0.3 x depth) was calibrated on one real photo set under warm light; other lighting may need the slider.
-- No lens distortion model; focal length assumed about 0.78 x long side for the tilt warning only (the homography itself needs no focal length).
+- No lens distortion model: the homography leaves 0.7 to 1 px on real phone photos, about 0.1 to 0.2 mm, below what the outline resolves.
 - One connected region per photo (merge parts with Add area).
 - Not tested on a real iPhone/Safari (headless Chromium only).
 
 ## Tests (`tests/`, `tools/`)
+    npm test                                       # unit tests (node:test): camera pose, focal length, outline correction, height tag
+    .venv/bin/python tools/synth.py tall tests/tall && node tests/run_tall.mjs && .venv/bin/python tests/tall_metrics.py   # tall objects, flat twins
+    node tests/height_ui.mjs                       # height card, shapes, persistence, fit test export (server on :8123)
+    URL=http://localhost:8123/ OUT=screenshots/after node tests/shots.mjs   # main screens at phone size (SCHEME=light too)
     node tests/lip_magnet_test.mjs                 # lip / magnet / save combos: manifold, floor clearance, height, 2.6 mm lip wall; STLs in samples/
     node tests/ux_flow.mjs  (SCHEME=light too)     # intro, step bar, ruler, undo/redo, long-press, projects, lip toggle, hints; screenshots/v9*/
     python3 -m venv .venv && .venv/bin/pip install trimesh numpy opencv-python-headless scipy shapely pillow ; npm i playwright && npx playwright install chromium

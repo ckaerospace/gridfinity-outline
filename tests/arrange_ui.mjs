@@ -14,7 +14,7 @@ const pos = () => page.evaluate(() => window.__gf.state.project.objects.map((o) 
 const cells = () => page.evaluate(() => { const a = window.__gf.analyze(); return [a.nx, a.ny, a.objects.some((x) => x.issues.some((s) => !s.startsWith('depth')))]; });
 const before = await pos(), c0 = await cells();
 check(await page.locator('#btnArr').isVisible(), 'Auto arrange button visible in plan view'); check(await page.locator('#btnArrUndo').isHidden(), 'Undo hidden before arrange');
-await page.screenshot({ path: 'screenshots/arr-1-before.png' });
+await page.screenshot({ path: 'screenshots/arr-1-before.png', animations: 'disabled' });
 // Wall = 1.2 mm here so the comparison with the old placement is fair
 await page.click('#btnArrOpt'); await page.waitForSelector('#sheetDlg:not([hidden]) input[type=number]');
 await page.locator('#sheetDlg input[type=number]').fill('1.2'); await page.locator('#sheetDlg input[type=number]').dispatchEvent('change'); await page.click('#arClose');
@@ -22,7 +22,7 @@ const t0 = Date.now(); await page.click('#btnArr'); await page.waitForFunction((
 console.log('arrange took', Date.now() - t0, 'ms;', await page.textContent('#arrMsg'));
 const c1 = await cells(); check(!c1[2], 'no overlaps / outside issues after arrange'); check(c1[0] * c1[1] <= c0[0] * c0[1], `cells ${c0[0]}x${c0[1]} -> ${c1[0]}x${c1[1]}`);
 check(await page.locator('#btnArrUndo').isVisible(), 'Undo visible after arrange');
-await page.screenshot({ path: 'screenshots/arr-2-after.png' });
+await page.screenshot({ path: 'screenshots/arr-2-after.png', animations: 'disabled' });
 const after = await pos(); check(JSON.stringify(after) !== JSON.stringify(before), 'layout changed');
 await page.click('#btnArrUndo'); await page.waitForTimeout(300);
 check(JSON.stringify(await pos()) === JSON.stringify(before), 'undo restores positions and rotations'); check((await cells()).join() === c0.join(), 'undo restores cell count');

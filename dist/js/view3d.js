@@ -35,8 +35,8 @@ export function setMesh(m, info, labelData) {
   g = g.toNonIndexed(); g.computeVertexNormals();
   const clip = info.cutZ != null ? [new THREE.Plane(new THREE.Vector3(0, 0, -1), info.cutZ)] : [];
   renderer.localClippingEnabled = true;
-  mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xb9bec6, roughness: 0.75, metalness: 0.05, flatShading: true, clippingPlanes: clip, side: clip.length ? THREE.DoubleSide : THREE.FrontSide }));
-  edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 35), new THREE.LineBasicMaterial({ color: 0x20242a, transparent: true, opacity: 0.55, clippingPlanes: clip }));
+  mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xc2c2c6, roughness: 0.8, metalness: 0.02, flatShading: true, clippingPlanes: clip, side: clip.length ? THREE.DoubleSide : THREE.FrontSide }));
+  edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 35), new THREE.LineBasicMaterial({ color: 0x0b0b0c, transparent: true, opacity: 0.5, clippingPlanes: clip }));
   scene.add(mesh, edges); labels = labelData.map((l) => ({ p: [l.x, l.y, l.z], text: l.text }));
   const key = [info.W, info.D, info.H].join();
   if (key !== fitted) { fitted = key; const c = new THREE.Vector3(info.W / 2, info.D / 2, info.H / 2), r = Math.hypot(info.W, info.D, info.H);

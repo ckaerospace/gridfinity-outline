@@ -5,7 +5,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true, colorScheme: process.env.SCHEME || 'dark' });
 const page = await ctx.newPage(); await page.addInitScript(() => { localStorage.setItem('gf-intro-done', '1'); localStorage.setItem('gf-more-review', '1'); localStorage.setItem('gf-more-obj', '1'); });
 const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-const shot = (n) => page.screenshot({ path: `screenshots/${n}.png` });
+const shot = (n) => page.screenshot({ path: `screenshots/${n}.png`, animations: 'disabled' });
 await page.goto(URL); await page.waitForFunction(() => window.__gfReady); await page.evaluate(() => { localStorage.clear(); });
 await page.reload(); await page.waitForFunction(() => window.__gfReady);
 await shot('01-empty');

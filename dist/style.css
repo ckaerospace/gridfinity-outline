@@ -62,7 +62,10 @@ button.link{min-height:0}
 .pill:hover{border-color:var(--tx2)}
 #btnBin{margin-left:auto}
 #btnArrOpt{min-width:40px;padding:0;font-size:16px}
-.arrmsg{margin:-2px var(--g) 10px;font-size:13px;line-height:1.5;padding:10px 12px;border:1px solid var(--line);border-left:2px solid var(--line2);border-radius:var(--r-s);color:var(--tx2);font-variant-numeric:tabular-nums}
+#arrTxt{flex:1}
+#btnArrUndo{flex:0 0 auto;min-height:36px;white-space:nowrap}
+#arrMsg{margin:-2px var(--g) 10px}
+.arrmsg{display:flex;align-items:center;gap:12px;font-size:13px;line-height:1.5;padding:10px 12px;border:1px solid var(--line);border-left:2px solid var(--line2);border-radius:var(--r-s);color:var(--tx2);font-variant-numeric:tabular-nums}
 .arrmsg.ok{border-left-color:var(--tx)}.arrmsg.warn{border-left-color:var(--ac)}.arrmsg.err{border-left-color:var(--bad);color:var(--bad)}
 .stage{position:relative;flex:1 1 auto;min-height:200px;margin:0 var(--g);background:var(--s1);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 #plan,.view3d{position:absolute;inset:0;width:100%;height:100%;touch-action:none}

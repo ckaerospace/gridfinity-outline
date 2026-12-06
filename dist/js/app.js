@@ -340,7 +340,7 @@ function runPack(objects, params) { // Web Worker (module) with main-thread fall
     } catch { main(); }
   });
 }
-function arrMsg(text, kind) { const m = $('#arrMsg'); m.textContent = text; m.className = 'arrmsg ' + (kind || ''); m.hidden = !text; }
+function arrMsg(text, kind) { const m = $('#arrMsg'); $('#arrTxt').textContent = text; m.className = 'arrmsg ' + (kind || ''); m.hidden = !text; }
 const snapshot = () => ({ cells: JSON.parse(JSON.stringify(P().cells)), objs: P().objects.map((o) => ({ id: o.id, x: o.x, y: o.y, rot: o.rot || 0 })) });
 function restore(sn) { P().cells = sn.cells; for (const q of sn.objs) { const o = P().objects.find((x) => x.id === q.id); if (o) { o.x = q.x; o.y = q.y; o.rot = q.rot; } } }
 async function autoArrange() {

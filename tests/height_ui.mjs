@@ -8,7 +8,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true, colorScheme: SCHEME, serviceWorkers: 'block' });
 const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 let fails = 0; const check = (name, ok, extra = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); if (!ok) fails++; };
-const ev = (f, a) => page.evaluate(f, a), shot = (n) => page.screenshot({ path: `${D}/${n}.png` });
+const ev = (f, a) => page.evaluate(f, a), shot = (n) => page.screenshot({ path: `${D}/${n}.png`, animations: 'disabled' });
 await page.addInitScript(() => localStorage.setItem('gf-intro-done', '1'));
 await page.goto(URL); await ev(() => { localStorage.clear(); localStorage.setItem('gf-intro-done', '1'); indexedDB.deleteDatabase('gf-outline'); }); await page.reload(); await page.waitForFunction(() => window.__gfReady);
 await page.click('#btnAdd'); await page.waitForSelector('#fLib', { state: 'attached' }); await page.waitForTimeout(450); await shot('01-photo');

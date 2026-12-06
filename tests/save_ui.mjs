@@ -8,7 +8,7 @@ await page.goto(process.env.URL || 'http://localhost:8123/'); await page.waitFor
 await page.evaluate((o) => { for (const p of o) window.__gf.addOutline(p); window.__gf.state.project.objects.forEach((x) => { x.depth = 12; }); window.__gf.refresh(); }, SETS.s5());
 await page.click('#btnArr'); await page.waitForFunction(() => !document.querySelector('#btnArr').disabled && /cells|need|Could/.test(document.querySelector('#arrMsg').textContent), null, { timeout: 30000 });
 await page.click('#btnBin'); await page.locator('#svOn').click(); await page.waitForFunction(() => /Estimated material saving/.test(document.querySelector('#svEst')?.textContent || ''), null, { timeout: 30000 });
-console.log(await page.textContent('#svEst')); await page.screenshot({ path: 'screenshots/save-1-bin-dialog.png' }); await page.click('#dClose');
+console.log(await page.textContent('#svEst')); await page.screenshot({ path: 'screenshots/save-1-bin-dialog.png', animations: 'disabled' }); await page.click('#dClose');
 await page.click('#viewSeg [data-view="3d"]'); await page.waitForFunction(() => window.__gf3dRendered > 0, null, { timeout: 30000 }); await page.waitForTimeout(500); await page.screenshot({ path: 'screenshots/save-2-3d.png' });
 await page.click('#btnCut'); await page.waitForTimeout(900); await page.screenshot({ path: 'screenshots/save-3-3d-cutaway.png' });
 // export STL with the toggle on

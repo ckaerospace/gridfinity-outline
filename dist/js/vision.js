@@ -204,7 +204,10 @@ export function prepareSeg(cv, rect, shadow = SHADOW_DEFAULT) {
   const up = (c) => { const m = cv.matFromArray(sh, sw, cv.CV_32F, c), o = new cv.Mat(); cv.resize(m, o, new cv.Size(w, h), 0, 0, cv.INTER_LINEAR); const r = Float32Array.from(o.data32F); m.delete(); o.delete(); return r; };
   const ilf = il.map(up), M = new Float32Array(n), C = new Float32Array(n);
   for (let i = 0; i < n; i++) { const d0 = lr[0][i] - ilf[0][i], d1 = lr[1][i] - ilf[1][i], d2 = lr[2][i] - ilf[2][i], m0 = (d0 + d1 + d2) / 3; M[i] = m0; C[i] = Math.hypot(d0 - m0, d1 - m0, d2 - m0); }
-  const seg = { w, h, s: rect.s, x0: rect.x0, y0: rect.y0, M, C, L, A, B, dist: new Float32Array(n), shadow };
+  // grayscale guide (0..1) for edge-aware mask refinement; same luma weights as OpenCV BGR2GRAY
+  const gray = new Float32Array(n), md = mat.data;
+  for (let i = 0; i < n; i++) gray[i] = (0.299 * md[4 * i] + 0.587 * md[4 * i + 1] + 0.114 * md[4 * i + 2]) / 255;
+  const seg = { w, h, s: rect.s, x0: rect.x0, y0: rect.y0, M, C, L, A, B, gray, dist: new Float32Array(n), shadow };
   computeDist(seg, shadow);
   return seg;
 }
@@ -229,7 +232,70 @@ function autoTolerance(seg) {
     const r = (A[t - 3] - A[t + 3]) / (6 * A[t]) + 0.00002 * t; // relative slope, tiny bias toward lower tolerance on ties
     if (r < best) { best = r; thr = t; }
   }
-  return Math.max(10, Math.min(80, thr));
+  thr = Math.max(10, Math.min(80, thr));
+  // Low-light recovery. When the whole photo is underexposed the distance field is compressed (p99 well below a normal
+  // sheet) and the stable threshold can sit above the object, leaving only a fragment. If a lower cut keeps a much
+  // larger blob, drop the auto tolerance so that blob is traced. The gate is tight: on the measured set only the
+  // darkened white-part photo fired (p99 19; the next lowest measured case was 32).
+  const p99 = distPercentile(dist, 0.99);
+  let aAuto = 0, aLow = 0;
+  for (let i = 0; i < n; i++) { if (dist[i] > thr) aAuto++; if (dist[i] > 10) aLow++; }
+  if (aLow > 0.04 * n && aAuto < 0.55 * aLow && p99 < 28) thr = Math.min(thr, 12);
+  return thr;
+}
+function distPercentile(dist, q) {
+  const hist = new Uint32Array(512); for (let i = 0; i < dist.length; i++) hist[Math.min(511, dist[i] | 0)]++;
+  const need = Math.ceil(dist.length * q); let c = 0;
+  for (let t = 0; t < 512; t++) { c += hist[t]; if (c >= need) return t; }
+  return 511;
+}
+// Guided filter (He et al.): edge-preserving transfer of the photo's luma edges onto a binary mask.
+// Radius 4 px (~1 mm at 4 px/mm), eps 1e-4. Uses only box filters, about 20 ms on the rectified sheet.
+function boxF(cv, src, k) {
+  const o = new cv.Mat();
+  cv.boxFilter(src, o, cv.CV_32F, new cv.Size(k, k));
+  return o;
+}
+// Fill holes before the guided filter. A threshold mask of a pale or dark photo often has holes where the object is
+// close to the paper colour; refining that mask lets the filter eat inward from those holes. External contours filled
+// solid leave only the outer edge for the filter to snap. Smaller blobs stay, so a later tap can still pick them.
+function fillExternal(cv, m) {
+  const tmp = m.clone(), contours = new cv.MatVector(), hier = new cv.Mat();
+  cv.findContours(tmp, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE); tmp.delete();
+  m.setTo(new cv.Scalar(0));
+  if (contours.size()) cv.drawContours(m, contours, -1, new cv.Scalar(255), -1);
+  contours.delete(); hier.delete();
+}
+function refineMask(cv, seg, m) {
+  if (!seg.gray) return;
+  const { w, h } = seg, k = 9, eps = 1e-4, mats = [], keep = (x) => (mats.push(x), x);
+  const backup = m.clone();
+  try {
+    const I = keep(cv.matFromArray(h, w, cv.CV_32F, seg.gray));
+    const p = keep(new cv.Mat()); m.convertTo(p, cv.CV_32F, 1 / 255);
+    const meanI = keep(boxF(cv, I, k)), meanP = keep(boxF(cv, p, k));
+    const II = keep(new cv.Mat()); cv.multiply(I, I, II);
+    const Ip = keep(new cv.Mat()); cv.multiply(I, p, Ip);
+    const corrI = keep(boxF(cv, II, k)), corrIp = keep(boxF(cv, Ip, k));
+    const meanII = keep(new cv.Mat()); cv.multiply(meanI, meanI, meanII);
+    const meanIp = keep(new cv.Mat()); cv.multiply(meanI, meanP, meanIp);
+    const varI = keep(new cv.Mat()); cv.subtract(corrI, meanII, varI);
+    const cov = keep(new cv.Mat()); cv.subtract(corrIp, meanIp, cov);
+    const epsM = keep(new cv.Mat(h, w, cv.CV_32F, new cv.Scalar(eps)));
+    const den = keep(new cv.Mat()); cv.add(varI, epsM, den);
+    const a = keep(new cv.Mat()); cv.divide(cov, den, a);
+    const aI = keep(new cv.Mat()); cv.multiply(a, meanI, aI);
+    const b = keep(new cv.Mat()); cv.subtract(meanP, aI, b);
+    const meanA = keep(boxF(cv, a, k)), meanB = keep(boxF(cv, b, k));
+    const q = keep(new cv.Mat()); cv.multiply(meanA, I, q); cv.add(q, meanB, q);
+    const d = m.data, qd = q.data32F; let fg = 0;
+    for (let i = 0; i < w * h; i++) { const v = qd[i] > 0.5 ? 255 : 0; d[i] = v; fg += v; }
+    if (!fg) backup.copyTo(m);
+  } catch (e) {
+    backup.copyTo(m);
+  } finally {
+    backup.delete(); for (const x of mats) x.delete();
+  }
 }
 
 function flood(seg, sx, sy, tol) { // pixels connected to seed with Lab distance to seed <= tol
@@ -247,6 +313,8 @@ export function segment(cv, seg, tol, edits = [], pick = null, smoothS = SMOOTH_
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[y * w + x] = (seg.smart ? seg.smart[y * w + x] : (dist[y * w + x] > tol)) ? 255 : 0;
   const k3 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(3, 3)), k5 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5));
   cv.morphologyEx(m, m, cv.MORPH_OPEN, k3); cv.morphologyEx(m, m, cv.MORPH_CLOSE, k5); k3.delete(); k5.delete();
+  // Snap the classical mask to the photo edges. Smart select already returns its own mask, so leave that alone.
+  if (!seg.smart) { fillExternal(cv, m); refineMask(cv, seg, m); }
   for (const e of edits) { const fl = flood(seg, Math.round(e.x), Math.round(e.y), Math.max(10, tol)); for (let i = 0; i < n; i++) if (fl[i]) d[i] = e.type === 'add' ? 255 : 0; }
   const contours = new cv.MatVector(), hier = new cv.Mat(), tmp = m.clone();
   cv.findContours(tmp, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE); tmp.delete();

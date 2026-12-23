@@ -1,4 +1,4 @@
-const V = 'gf-outline-v10', SMART = 'gf-smart-v2'; // SMART: Smart select model + onnxruntime, cached on first use (about 60 MB)
+const V = 'gf-outline-v11', SMART = 'gf-smart-v2'; // SMART: Smart select model + onnxruntime, cached on first use (about 60 MB)
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'sheet.html', 'sheet.svg', 'sheet.pdf', 'icons/icon-192.png', 'icons/icon-512.png', 'fonts/inter-latin-wght.woff2',
   'js/app.js', 'js/bin.js', 'js/camera.js', 'js/capture.js', 'js/export2d.js', 'js/geom.js', 'js/sheetdef.js', 'js/view3d.js', 'js/vision.js', 'js/smart.js', 'js/pack.js', 'js/pack-worker.js', 'js/store.js',
   'vendor/manifold.js', 'vendor/manifold.wasm', 'vendor/three.module.js', 'vendor/three.core.js', 'vendor/OrbitControls.js', 'vendor/opencv.js'];
